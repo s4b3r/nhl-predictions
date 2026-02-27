@@ -1,0 +1,255 @@
+/* NHL Ennusteet — Mukautetut tyylit */
+
+/* Päivämääränavigaatio */
+.date-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.today-label {
+    font-weight: 600;
+    font-size: 1.1em;
+}
+
+/* Ottelukortti */
+.game-card {
+    margin-bottom: 1.5rem;
+}
+
+.game-card header {
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.game-teams {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    font-size: 1.2em;
+}
+
+.team {
+    flex: 1;
+}
+
+.away-team {
+    text-align: right;
+}
+
+.home-team {
+    text-align: left;
+}
+
+.vs {
+    color: var(--pico-muted-color);
+    font-weight: 300;
+    font-size: 0.9em;
+}
+
+.game-meta {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    margin-top: 0.5rem;
+    font-size: 0.85em;
+    color: var(--pico-muted-color);
+}
+
+/* Badget */
+.badge {
+    padding: 0.15em 0.5em;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 0.85em;
+}
+
+.badge.final {
+    background: var(--pico-muted-border-color);
+}
+
+.badge.live {
+    background: #e74c3c;
+    color: white;
+    animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+/* Ennusteet */
+.prediction-section {
+    padding-top: 1rem;
+}
+
+.prediction-row {
+    margin-bottom: 1rem;
+}
+
+.prediction-row label {
+    font-weight: 600;
+    font-size: 0.9em;
+    margin-bottom: 0.3rem;
+    display: block;
+}
+
+/* Todennäköisyyspalkki */
+.prob-bar {
+    display: flex;
+    height: 2rem;
+    border-radius: 6px;
+    overflow: hidden;
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.prob-home {
+    background: #1a73e8;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    transition: width 0.5s ease;
+}
+
+.prob-away {
+    background: #ea4335;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    transition: width 0.5s ease;
+}
+
+.prob-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+    margin-top: 0.2rem;
+}
+
+/* Yli/alle */
+.over-under {
+    margin-top: 0.3rem;
+}
+
+.ou-result {
+    display: inline-block;
+    padding: 0.2em 0.6em;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 0.9em;
+    margin-bottom: 0.4rem;
+}
+
+.ou-result.over {
+    background: #34a853;
+    color: white;
+}
+
+.ou-result.under {
+    background: #4285f4;
+    color: white;
+}
+
+.prob-over {
+    background: #34a853;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    transition: width 0.5s ease;
+}
+
+.prob-under {
+    background: #4285f4;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    transition: width 0.5s ease;
+}
+
+/* Ennustetut maalit */
+.goals-prediction {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Luottamustaso */
+.confidence-high {
+    color: #34a853;
+}
+
+.confidence-medium {
+    color: #fbbc04;
+}
+
+.confidence-low {
+    color: #ea4335;
+}
+
+/* Avaintekijät */
+.factors {
+    margin-top: 0.5rem;
+}
+
+.factors summary {
+    cursor: pointer;
+    font-size: 0.85em;
+    color: var(--pico-primary);
+}
+
+.factors ul {
+    font-size: 0.85em;
+    padding-left: 1.2rem;
+}
+
+/* Positiivinen/negatiivinen maaliero */
+.positive {
+    color: #34a853;
+}
+
+.negative {
+    color: #ea4335;
+}
+
+/* Ei otteluita */
+.no-games {
+    text-align: center;
+    padding: 2rem;
+}
+
+/* Responsiivisuus */
+@media (max-width: 768px) {
+    .game-teams {
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .away-team, .home-team {
+        text-align: center;
+    }
+
+    .goals-prediction {
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+}
+
+/* Navigaation aktiivinen linkki */
+nav a.active {
+    font-weight: 700;
+    text-decoration: underline;
+}

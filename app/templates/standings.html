@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Sarjataulukko — NHL Ennusteet{% endblock %}
+
+{% block content %}
+<h1>NHL Sarjataulukko</h1>
+
+{% for div_name, teams in divisions.items() %}
+<section>
+    <h2>{{ div_name }}</h2>
+    <figure>
+    <table role="grid">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Joukkue</th>
+                <th>O</th>
+                <th>V</th>
+                <th>H</th>
+                <th>JA</th>
+                <th>P</th>
+                <th>P%</th>
+                <th>MT</th>
+                <th>MP</th>
+                <th>ME</th>
+                <th>Putki</th>
+                <th>L10</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for team in teams %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ team.team_abbrev }}</strong> {{ team.team_name }}</td>
+                <td>{{ team.games_played }}</td>
+                <td>{{ team.wins }}</td>
+                <td>{{ team.losses }}</td>
+                <td>{{ team.ot_losses }}</td>
+                <td><strong>{{ team.points }}</strong></td>
+                <td>{{ team.points_pct }}</td>
+                <td>{{ team.goals_for }}</td>
+                <td>{{ team.goals_against }}</td>
+                <td class="{% if team.goal_diff > 0 %}positive{% elif team.goal_diff < 0 %}negative{% endif %}">
+                    {{ team.goal_diff }}
+                </td>
+                <td>{{ team.streak }}</td>
+                <td>{{ team.last_10 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+</section>
+{% endfor %}
+{% endblock %}

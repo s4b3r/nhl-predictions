@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}NHL Ennusteet — {{ game_date.strftime('%d.%m.%Y') }}{% endblock %}
+
+{% block content %}
+<header>
+    <h1>NHL Ennusteet</h1>
+    <div class="date-nav">
+        <a href="/?d={{ prev_date }}" class="btn-nav" role="button" class="outline">◄ Eilen</a>
+        {% if game_date.isoformat() != today %}
+        <a href="/" role="button" class="outline">Tänään</a>
+        {% else %}
+        <span class="today-label">{{ game_date.strftime('%A %d.%m.%Y') }}</span>
+        {% endif %}
+        <a href="/?d={{ next_date }}" class="btn-nav" role="button" class="outline">Huomenna ►</a>
+    </div>
+</header>
+
+<div id="game-list" hx-trigger="every 300s" hx-get="/partials/games?d={{ game_date.isoformat() }}" hx-swap="innerHTML">
+    {% include "partials/game_list.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,98 @@
+{% if predictions %}
+{% for pred in predictions %}
+<article class="game-card">
+    <header>
+        <div class="game-teams">
+            <span class="team away-team">
+                <strong>{{ pred.game.away_team_abbrev }}</strong>
+                {{ pred.game.away_team }}
+            </span>
+            <span class="vs">@</span>
+            <span class="team home-team">
+                <strong>{{ pred.game.home_team_abbrev }}</strong>
+                {{ pred.game.home_team }}
+            </span>
+        </div>
+        <div class="game-meta">
+            {% if pred.game.game_state == "FINAL" or pred.game.game_state == "OFF" %}
+                <span class="badge final">Päättynyt: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
+            {% elif pred.game.game_state == "LIVE" %}
+                <span class="badge live">LIVE: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
+            {% else %}
+                <span class="game-time">{{ pred.game.start_time[:16].replace('T', ' ') }} UTC</span>
+            {% endif %}
+            {% if pred.game.venue %}
+            <span class="venue">📍 {{ pred.game.venue }}</span>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="prediction-section">
+        <!-- Voittotodennäköisyys -->
+        <div class="prediction-row">
+            <label>Voittotodennäköisyys:</label>
+            <div class="prob-bar-container">
+                <div class="prob-bar">
+                    <div class="prob-home" style="width: {{ (pred.home_win_prob * 100)|round|int }}%">
+                        {{ (pred.home_win_prob * 100)|round|int }}%
+                    </div>
+                    <div class="prob-away" style="width: {{ (pred.away_win_prob * 100)|round|int }}%">
+                        {{ (pred.away_win_prob * 100)|round|int }}%
+                    </div>
+                </div>
+                <div class="prob-labels">
+                    <span>{{ pred.game.home_team_abbrev }}</span>
+                    <span>{{ pred.game.away_team_abbrev }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Yli/alle -->
+        <div class="prediction-row">
+            <label>Yli/alle 5 maalia:</label>
+            <div class="over-under">
+                {% if pred.over_5_prob > 0.5 %}
+                <span class="ou-result over">YLI (ennuste {{ pred.predicted_total_goals }} maalia)</span>
+                {% else %}
+                <span class="ou-result under">ALLE (ennuste {{ pred.predicted_total_goals }} maalia)</span>
+                {% endif %}
+                <div class="prob-bar">
+                    <div class="prob-over" style="width: {{ (pred.over_5_prob * 100)|round|int }}%">
+                        Yli {{ (pred.over_5_prob * 100)|round|int }}%
+                    </div>
+                    <div class="prob-under" style="width: {{ (pred.under_5_prob * 100)|round|int }}%">
+                        Alle {{ (pred.under_5_prob * 100)|round|int }}%
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ennustetut maalit -->
+        <div class="prediction-row goals-prediction">
+            <small>
+                Ennuste: {{ pred.game.home_team_abbrev }} {{ pred.predicted_home_goals }} — {{ pred.predicted_away_goals }} {{ pred.game.away_team_abbrev }}
+            </small>
+            <small class="confidence confidence-{{ pred.confidence }}">
+                Luottamus: {{ pred.confidence }}
+            </small>
+        </div>
+
+        <!-- Avaintekijät -->
+        {% if pred.factors %}
+        <details class="factors">
+            <summary>Avaintekijät</summary>
+            <ul>
+                {% for factor in pred.factors %}
+                <li>{{ factor }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </div>
+</article>
+{% endfor %}
+{% else %}
+<article class="no-games">
+    <p>Ei otteluita tänään. Kokeile toista päivää.</p>
+</article>
+{% endif %}

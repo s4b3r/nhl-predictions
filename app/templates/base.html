@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}NHL Ennusteet{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body>
+    <nav class="container-fluid">
+        <ul>
+            <li><strong>🏒 NHL Ennusteet</strong></li>
+        </ul>
+        <ul>
+            <li><a href="/" {% if request.url.path == "/" %}class="active"{% endif %}>Ottelut</a></li>
+            <li><a href="/standings" {% if request.url.path == "/standings" %}class="active"{% endif %}>Sarjataulukko</a></li>
+            <li><a href="/about" {% if request.url.path == "/about" %}class="active"{% endif %}>Tietoa</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="container">
+        <small>NHL Ennusteet — Tilastollinen analyysi | Ei veddonlyöntineuvontaa | Data: NHL API</small>
+    </footer>
+</body>
+</html>

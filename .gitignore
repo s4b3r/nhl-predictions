@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.env
+data/nhl_cache.db
+data/*.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
