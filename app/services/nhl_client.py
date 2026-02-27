@@ -25,6 +25,7 @@ class NHLClient:
         self._client = httpx.AsyncClient(
             base_url=NHL_API_BASE,
             timeout=15.0,
+            follow_redirects=True,
             headers={"User-Agent": "NHL-Predictions/1.0"},
         )
 
@@ -199,7 +200,7 @@ class NHLClient:
     # -- Pelaajatilastot --
 
     async def get_skater_stats(self, team_abbrev: str) -> list[PlayerStats]:
-        """Hae joukkueen pelaajatilastot."""
+        """Hae joukkueen pelaajatilastot ja rikasta top-pelaajat koti/vieras-spliteillä."""
         if self.settings.use_mock_data:
             data = self._load_mock(f"skater_stats_{team_abbrev}.json")
         else:
@@ -207,20 +208,32 @@ class NHLClient:
             resp.raise_for_status()
             data = resp.json()
 
-        return self._parse_skater_stats(data, team_abbrev)
+        players = self._parse_skater_stats(data, team_abbrev)
+
+        # Rikasta top 5 pelaajaa koti/vieras-spliteillä game logista
+        season = self._current_season()
+        for player in players[:5]:
+            try:
+                splits = await self._get_player_home_away(player.player_id, season)
+                player.home_goals = splits["home_goals"]
+                player.home_assists = splits["home_assists"]
+                player.home_points = splits["home_points"]
+                player.home_games = splits["home_games"]
+                player.home_points_per_game = splits["home_ppg"]
+                player.away_goals = splits["away_goals"]
+                player.away_assists = splits["away_assists"]
+                player.away_points = splits["away_points"]
+                player.away_games = splits["away_games"]
+                player.away_points_per_game = splits["away_ppg"]
+            except Exception:
+                logger.debug("Game log ei saatavilla: %s (%s)", player.name, player.player_id)
+
+        return players
 
     def _parse_skater_stats(self, data: dict, team_abbrev: str) -> list[PlayerStats]:
         players = []
         for s in data.get("skaters", []):
             gp = max(s.get("gamesPlayed", 1), 1)
-            home_gp = max(s.get("homeGamesPlayed", 0), 1)
-            away_gp = max(s.get("awayGamesPlayed", 0), 1)
-            home_goals = s.get("homeGoals", 0)
-            home_assists = s.get("homeAssists", 0)
-            home_pts = s.get("homePoints", home_goals + home_assists)
-            away_goals = s.get("awayGoals", 0)
-            away_assists = s.get("awayAssists", 0)
-            away_pts = s.get("awayPoints", away_goals + away_assists)
 
             ps = PlayerStats(
                 player_id=s.get("playerId", 0),
@@ -235,22 +248,62 @@ class NHLClient:
                 goals_per_game=round(s.get("goals", 0) / gp, 2),
                 shots_per_game=round(s.get("shots", 0) / gp, 1),
                 shooting_pct=round(s.get("shootingPctg", 0.0) * 100, 1),
-                home_goals=home_goals,
-                home_assists=home_assists,
-                home_points=home_pts,
-                home_games=s.get("homeGamesPlayed", 0),
-                home_points_per_game=round(home_pts / home_gp, 2),
-                away_goals=away_goals,
-                away_assists=away_assists,
-                away_points=away_pts,
-                away_games=s.get("awayGamesPlayed", 0),
-                away_points_per_game=round(away_pts / away_gp, 2),
             )
+            # Koti/vieras-splitit täytetään myöhemmin game logista (top 5 pelaajalle)
+            # Oletusarvo: kauden keskiarvo
+            ps.home_points_per_game = ps.points_per_game
+            ps.away_points_per_game = ps.points_per_game
             players.append(ps)
 
-        # Järjestä pisteillä (eniten ensin)
         players.sort(key=lambda p: p.points, reverse=True)
         return players
+
+    async def _get_player_home_away(self, player_id: int, season: str) -> dict:
+        """Hae pelaajan koti/vieras-splitit game logista."""
+        if self.settings.use_mock_data:
+            return self._default_splits()
+
+        resp = await self._client.get(f"/player/{player_id}/game-log/{season}/2")
+        resp.raise_for_status()
+        data = resp.json()
+
+        logs = data.get("gameLog", [])
+        if not logs:
+            return self._default_splits()
+
+        home_g = [g for g in logs if g.get("homeRoadFlag") == "H"]
+        road_g = [g for g in logs if g.get("homeRoadFlag") == "R"]
+
+        h_gp = len(home_g) or 1
+        r_gp = len(road_g) or 1
+        h_goals = sum(g.get("goals", 0) for g in home_g)
+        h_assists = sum(g.get("assists", 0) for g in home_g)
+        h_pts = sum(g.get("points", 0) for g in home_g)
+        r_goals = sum(g.get("goals", 0) for g in road_g)
+        r_assists = sum(g.get("assists", 0) for g in road_g)
+        r_pts = sum(g.get("points", 0) for g in road_g)
+
+        return {
+            "home_goals": h_goals,
+            "home_assists": h_assists,
+            "home_points": h_pts,
+            "home_games": len(home_g),
+            "home_ppg": round(h_pts / h_gp, 2),
+            "away_goals": r_goals,
+            "away_assists": r_assists,
+            "away_points": r_pts,
+            "away_games": len(road_g),
+            "away_ppg": round(r_pts / r_gp, 2),
+        }
+
+    @staticmethod
+    def _default_splits() -> dict:
+        return {
+            "home_goals": 0, "home_assists": 0, "home_points": 0,
+            "home_games": 0, "home_ppg": 0.0,
+            "away_goals": 0, "away_assists": 0, "away_points": 0,
+            "away_games": 0, "away_ppg": 0.0,
+        }
 
     # -- Joukkuekalenteri & vieraskiertue --
 
