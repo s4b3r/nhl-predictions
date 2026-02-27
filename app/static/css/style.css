@@ -205,6 +205,91 @@
     margin-top: 0.5rem;
 }
 
+/* Koti/vieras-tilastot */
+.home-away-stats {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.5rem;
+    font-size: 0.85em;
+    color: var(--pico-muted-color);
+}
+
+.ha-stat strong {
+    color: var(--pico-color);
+}
+
+/* Vieraskiertue-varoitus */
+.road-trip-warning {
+    margin-top: 0.4rem;
+    padding: 0.3em 0.6em;
+    background: #fff3cd;
+    color: #856404;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: 600;
+    text-align: center;
+}
+
+@media (prefers-color-scheme: dark) {
+    .road-trip-warning {
+        background: #3d3200;
+        color: #ffc107;
+    }
+}
+
+/* Pisteentekijät */
+.top-scorers-section label {
+    margin-bottom: 0.5rem;
+}
+
+.top-scorers-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.team-scorers {
+    font-size: 0.85em;
+}
+
+.team-scorers strong {
+    display: block;
+    margin-bottom: 0.3rem;
+    color: var(--pico-primary);
+}
+
+.scorer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.scorer:last-child {
+    border-bottom: none;
+}
+
+.scorer-name {
+    font-weight: 600;
+    flex: 1;
+}
+
+.scorer-pos {
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+    padding: 0.1em 0.3em;
+    background: var(--pico-muted-border-color);
+    border-radius: 3px;
+}
+
+.scorer-stat {
+    font-size: 0.85em;
+    color: var(--pico-muted-color);
+    white-space: nowrap;
+}
+
 .factors summary {
     cursor: pointer;
     font-size: 0.85em;

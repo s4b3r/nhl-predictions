@@ -5,6 +5,47 @@ from datetime import datetime
 
 
 @dataclass
+class PlayerStats:
+    """Pelaajan tilastot."""
+
+    player_id: int
+    name: str
+    team_abbrev: str
+    position: str = ""  # C, LW, RW, D
+    games_played: int = 0
+    goals: int = 0
+    assists: int = 0
+    points: int = 0
+    points_per_game: float = 0.0
+    goals_per_game: float = 0.0
+    shots_per_game: float = 0.0
+    shooting_pct: float = 0.0
+    # Koti/vieras-splitit
+    home_goals: int = 0
+    home_assists: int = 0
+    home_points: int = 0
+    home_games: int = 0
+    home_points_per_game: float = 0.0
+    away_goals: int = 0
+    away_assists: int = 0
+    away_points: int = 0
+    away_games: int = 0
+    away_points_per_game: float = 0.0
+
+
+@dataclass
+class PlayerScorer:
+    """Todennäköinen pisteentekijä ottelussa."""
+
+    name: str
+    team_abbrev: str
+    points_per_game: float  # kauden keskiarvo
+    context_pts_per_game: float  # koti tai vieras pts/g kontekstin mukaan
+    goals_per_game: float
+    position: str = ""
+
+
+@dataclass
 class TeamStats:
     """Joukkueen tilastot ennustusta varten."""
 
@@ -22,13 +63,25 @@ class TeamStats:
     pk_pct: float = 0.0  # alivoimaprosentti
     home_wins: int = 0
     home_losses: int = 0
+    home_ot_losses: int = 0
     away_wins: int = 0
     away_losses: int = 0
+    away_ot_losses: int = 0
     streak: str = ""
     last_10_wins: int = 0
     last_10_losses: int = 0
     goals_for_recent: float = 0.0  # viimeiset 10 ottelua GF/G
     goals_against_recent: float = 0.0  # viimeiset 10 ottelua GA/G
+    # Koti/vieras-erittelyt
+    home_gf_per_game: float = 0.0  # maalit tehty kotona per ottelu
+    home_ga_per_game: float = 0.0  # maalit päästetty kotona per ottelu
+    away_gf_per_game: float = 0.0  # maalit tehty vieraissa per ottelu
+    away_ga_per_game: float = 0.0  # maalit päästetty vieraissa per ottelu
+    home_points_pct: float = 0.0  # pisteet-% kotona
+    away_points_pct: float = 0.0  # pisteet-% vieraissa
+    # Vieraskiertue
+    road_trip_games: int = 0  # peräkkäiset vierasottelut nyt
+    days_since_home_game: int = 0  # päiviä viime kotiottelusta
 
 
 @dataclass
@@ -62,6 +115,17 @@ class GamePrediction:
     predicted_away_goals: float = 0.0
     confidence: str = "medium"  # high, medium, low
     factors: list[str] = field(default_factory=list)
+    # Pelaajatilastot
+    home_top_scorers: list[PlayerScorer] = field(default_factory=list)
+    away_top_scorers: list[PlayerScorer] = field(default_factory=list)
+    # Koti/vieras-suoritukset
+    home_home_record: str = ""  # "18-5-2"
+    away_away_record: str = ""  # "10-12-3"
+    home_home_gf: float = 0.0  # kotijoukkueen maalit/ottelu kotona
+    away_away_gf: float = 0.0  # vierasjoukkueen maalit/ottelu vieraissa
+    # Vieraskiertue
+    home_road_trip: int = 0  # pitäisi olla 0 (pelaa kotona)
+    away_road_trip: int = 0  # vieraskiertue-pituus
 
 
 @dataclass

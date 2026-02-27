@@ -7,34 +7,48 @@ import math
 import numpy as np
 from scipy.stats import poisson
 
-from app.models.game import Game, GamePrediction, TeamStats
+from app.models.game import Game, GamePrediction, PlayerScorer, PlayerStats, TeamStats
 
 # Kotietu NHL:ssä (historiallinen ~54%)
-HOME_ADVANTAGE = 0.08  # lisätään kotijoukkueen voittotodennäköisyyteen
+HOME_ADVANTAGE = 0.08
+
+# Vieraskiertue-vaikutus
+ROAD_TRIP_PENALTY_SHORT = 0.03  # 3-4 peräkkäistä vierasottelua
+ROAD_TRIP_PENALTY_LONG = 0.06  # 5+ peräkkäistä vierasottelua
 
 
 def predict_game(
     game: Game,
     home_stats: TeamStats | None,
     away_stats: TeamStats | None,
+    home_players: list[PlayerStats] | None = None,
+    away_players: list[PlayerStats] | None = None,
 ) -> GamePrediction:
     """Ennusta ottelun lopputulos tilastojen perusteella."""
 
     if home_stats is None or away_stats is None:
         return _default_prediction(game)
 
-    # -- Voittotodennäköisyys --
-    home_strength = _team_strength(home_stats)
-    away_strength = _team_strength(away_stats)
+    # -- Voittotodennäköisyys (koti/vieras-konteksti + road trip) --
+    home_strength = _team_strength_contextual(home_stats, is_home=True)
+    away_strength = _team_strength_contextual(away_stats, is_home=False)
+
+    # Vieraskiertue-vaikutus
+    away_road_penalty = _road_trip_penalty(away_stats.road_trip_games)
+    away_strength -= away_road_penalty
 
     # Logistinen ero + kotietu
     strength_diff = home_strength - away_strength + HOME_ADVANTAGE
-    home_win_prob = _sigmoid(strength_diff * 2.5)  # skaalataan erottelua
+    home_win_prob = _sigmoid(strength_diff * 2.5)
     away_win_prob = 1.0 - home_win_prob
 
-    # -- Maalimääräennuste (Poisson) --
-    lambda_home = _expected_goals(home_stats, away_stats, is_home=True)
-    lambda_away = _expected_goals(away_stats, home_stats, is_home=False)
+    # -- Maalimääräennuste (Poisson, koti/vieras-painotettu) --
+    lambda_home = _expected_goals_contextual(home_stats, away_stats, is_home=True)
+    lambda_away = _expected_goals_contextual(away_stats, home_stats, is_home=False)
+
+    # Vieraskiertue vaikuttaa myös maalintekoon
+    if away_stats.road_trip_games >= 3:
+        lambda_away *= 0.95  # -5% maalintekoteho pitkällä kiertuella
 
     predicted_total = lambda_home + lambda_away
     over_5_prob = _over_under_probability(lambda_home, lambda_away, threshold=5)
@@ -44,6 +58,14 @@ def predict_game(
 
     # -- Avaintekijät --
     factors = _generate_factors(home_stats, away_stats, home_win_prob, predicted_total)
+
+    # -- Top scorers --
+    home_top = predict_top_scorers(home_players, is_home=True) if home_players else []
+    away_top = predict_top_scorers(away_players, is_home=False) if away_players else []
+
+    # -- Koti/vieras record -tekstit --
+    home_record = f"{home_stats.home_wins}-{home_stats.home_losses}-{home_stats.home_ot_losses}"
+    away_record = f"{away_stats.away_wins}-{away_stats.away_losses}-{away_stats.away_ot_losses}"
 
     return GamePrediction(
         game=game,
@@ -56,7 +78,48 @@ def predict_game(
         predicted_away_goals=round(lambda_away, 1),
         confidence=confidence,
         factors=factors,
+        home_top_scorers=home_top,
+        away_top_scorers=away_top,
+        home_home_record=home_record,
+        away_away_record=away_record,
+        home_home_gf=home_stats.home_gf_per_game,
+        away_away_gf=away_stats.away_gf_per_game,
+        home_road_trip=home_stats.road_trip_games,
+        away_road_trip=away_stats.road_trip_games,
     )
+
+
+def predict_top_scorers(
+    players: list[PlayerStats] | None,
+    is_home: bool,
+    top_n: int = 3,
+) -> list[PlayerScorer]:
+    """Ennusta todennäköisimmät pisteentekijät kontekstin mukaan."""
+    if not players:
+        return []
+
+    scored = []
+    for p in players:
+        # Käytä koti/vieras-kohtaista pisteentekotahtia
+        ctx_ppg = p.home_points_per_game if is_home else p.away_points_per_game
+        # Jos kontekstidata puuttuu, käytä kauden keskiarvoa
+        if ctx_ppg == 0.0 and p.points_per_game > 0:
+            ctx_ppg = p.points_per_game
+
+        scored.append(
+            PlayerScorer(
+                name=p.name,
+                team_abbrev=p.team_abbrev,
+                points_per_game=p.points_per_game,
+                context_pts_per_game=ctx_ppg,
+                goals_per_game=p.goals_per_game,
+                position=p.position,
+            )
+        )
+
+    # Järjestä konteksti-pisteillä
+    scored.sort(key=lambda s: s.context_pts_per_game, reverse=True)
+    return scored[:top_n]
 
 
 def _default_prediction(game: Game) -> GamePrediction:
@@ -75,53 +138,87 @@ def _default_prediction(game: Game) -> GamePrediction:
     )
 
 
-def _team_strength(stats: TeamStats) -> float:
-    """Laske joukkueen vahvuusindeksi (0-1 skaala)."""
-    pts_pct = stats.points_pct
+def _team_strength_contextual(stats: TeamStats, is_home: bool) -> float:
+    """Laske joukkueen vahvuusindeksi koti/vieras-kontekstissa."""
+    # Käytä kontekstikohtaista pisteet-%
+    ctx_pts_pct = stats.home_points_pct if is_home else stats.away_points_pct
+    if ctx_pts_pct == 0.0:
+        ctx_pts_pct = stats.points_pct  # fallback kauden keskiarvo
 
-    # Maalierokerroin
-    gf = stats.goals_for_per_game
-    ga = stats.goals_against_per_game
-    goal_ratio = gf / max(ga, 0.5)
-    goal_factor = min(goal_ratio / 2.0, 1.0)  # normalisoi 0-1
+    # Kontekstikohtainen maalisuhde
+    ctx_gf = stats.home_gf_per_game if is_home else stats.away_gf_per_game
+    ctx_ga = stats.home_ga_per_game if is_home else stats.away_ga_per_game
+    if ctx_gf == 0.0:
+        ctx_gf = stats.goals_for_per_game
+    if ctx_ga == 0.0:
+        ctx_ga = stats.goals_against_per_game
+
+    goal_ratio = ctx_gf / max(ctx_ga, 0.5)
+    goal_factor = min(goal_ratio / 2.0, 1.0)
 
     # Erikoistilanteet
-    special_teams = (stats.pp_pct + stats.pk_pct) / 200.0  # normalisoi 0-1
+    special_teams = (stats.pp_pct + stats.pk_pct) / 200.0
 
     # Viimeaikainen vire (L10)
     recent_form = stats.last_10_wins / 10.0
 
-    # Painotettu yhdistelmä
+    # Painotettu yhdistelmä (kontekstikohtainen)
     strength = (
-        pts_pct * 0.35
+        ctx_pts_pct * 0.30
         + goal_factor * 0.25
         + recent_form * 0.25
-        + special_teams * 0.15
+        + special_teams * 0.10
+        + stats.points_pct * 0.10  # kauden kokonaisvahvuus
     )
     return strength
 
 
+# Yhteensopivuus vanhojen testien kanssa
+def _team_strength(stats: TeamStats) -> float:
+    """Laske joukkueen vahvuusindeksi (yleinen, ei koti/vieras-kontekstia)."""
+    return _team_strength_contextual(stats, is_home=True)
+
+
+def _road_trip_penalty(road_trip_games: int) -> float:
+    """Laske vieraskiertue-rangaistus vahvuusindeksille."""
+    if road_trip_games >= 5:
+        return ROAD_TRIP_PENALTY_LONG
+    if road_trip_games >= 3:
+        return ROAD_TRIP_PENALTY_SHORT
+    return 0.0
+
+
+def _expected_goals_contextual(
+    attack_stats: TeamStats,
+    defense_stats: TeamStats,
+    is_home: bool,
+) -> float:
+    """Laske odotettu maalimäärä koti/vieras-kontekstissa."""
+    # Käytä kontekstikohtaisia maalikeskiarvoja
+    if is_home:
+        attack = attack_stats.home_gf_per_game or attack_stats.goals_for_per_game
+        defense = defense_stats.away_ga_per_game or defense_stats.goals_against_per_game
+    else:
+        attack = attack_stats.away_gf_per_game or attack_stats.goals_for_per_game
+        defense = defense_stats.home_ga_per_game or defense_stats.goals_against_per_game
+
+    league_avg = 3.1
+
+    lambda_goals = (attack / league_avg) * (defense / league_avg) * league_avg
+
+    if is_home:
+        lambda_goals += 0.15
+
+    return max(lambda_goals, 0.5)
+
+
+# Säilytetään vanha funktio yhteensopivuuden vuoksi
 def _expected_goals(
     attack_stats: TeamStats,
     defense_stats: TeamStats,
     is_home: bool,
 ) -> float:
-    """Laske odotettu maalimäärä joukkueelle Poisson-lambdaksi."""
-    # Joukkueen hyökkäysvoima vs vastustajan puolustus
-    attack = attack_stats.goals_for_per_game
-    defense = defense_stats.goals_against_per_game
-
-    # NHL:n keskimääräinen maalimäärä per joukkue per peli (~3.1)
-    league_avg = 3.1
-
-    # Lambda = (joukkueen hyökkäys / liga-ka) * (vastustajan puolustus / liga-ka) * liga-ka
-    lambda_goals = (attack / league_avg) * (defense / league_avg) * league_avg
-
-    # Kotietu maaleihin (~+0.15 maalia kotona)
-    if is_home:
-        lambda_goals += 0.15
-
-    return max(lambda_goals, 0.5)  # vähintään 0.5
+    return _expected_goals_contextual(attack_stats, defense_stats, is_home)
 
 
 def _over_under_probability(
@@ -135,7 +232,6 @@ def _over_under_probability(
     p_away = poisson.pmf(np.arange(max_goals + 1), mu=lambda_away)
     joint = np.outer(p_home, p_away)
 
-    # Summa kaikista (i, j) missä i + j > threshold
     prob_over = 0.0
     for i in range(max_goals + 1):
         for j in range(max_goals + 1):
@@ -173,20 +269,46 @@ def _generate_factors(
     """Luo ihmisluettavat avaintekijät ennusteelle."""
     factors = []
 
-    # Pisteet-%
-    if home.points_pct > away.points_pct + 0.05:
+    # Koti/vieras-pisteet-%
+    if home.home_points_pct > 0 and away.away_points_pct > 0:
+        factors.append(
+            f"Koti/vieras P%: {home.team_abbrev} kotona {home.home_points_pct:.3f}, "
+            f"{away.team_abbrev} vieraissa {away.away_points_pct:.3f}"
+        )
+    elif home.points_pct > away.points_pct + 0.05:
         factors.append(f"{home.team_abbrev} vahvempi pisteet-%: {home.points_pct:.3f} vs {away.points_pct:.3f}")
     elif away.points_pct > home.points_pct + 0.05:
         factors.append(f"{away.team_abbrev} vahvempi pisteet-%: {away.points_pct:.3f} vs {home.points_pct:.3f}")
 
-    # Maalivauhti
-    factors.append(
-        f"Maalit/ottelu: {home.team_abbrev} {home.goals_for_per_game:.1f} tehty, "
-        f"{away.team_abbrev} {away.goals_for_per_game:.1f} tehty"
-    )
+    # Koti/vieras-maalit
+    if home.home_gf_per_game > 0 and away.away_gf_per_game > 0:
+        factors.append(
+            f"Maalit kontekstissa: {home.team_abbrev} kotona {home.home_gf_per_game:.1f} M/O, "
+            f"{away.team_abbrev} vieraissa {away.away_gf_per_game:.1f} M/O"
+        )
+    else:
+        factors.append(
+            f"Maalit/ottelu: {home.team_abbrev} {home.goals_for_per_game:.1f} tehty, "
+            f"{away.team_abbrev} {away.goals_for_per_game:.1f} tehty"
+        )
 
     # Kotietu
-    factors.append(f"Kotietu: {home.team_abbrev} pelaa kotona")
+    if home.home_wins > 0:
+        factors.append(
+            f"Kotietu: {home.team_abbrev} {home.home_wins}-{home.home_losses}-{home.home_ot_losses} kotona"
+        )
+    else:
+        factors.append(f"Kotietu: {home.team_abbrev} pelaa kotona")
+
+    # Vieraskiertue
+    if away.road_trip_games >= 3:
+        factors.append(
+            f"⚠️ {away.team_abbrev} {away.road_trip_games}. peräkkäinen vierasottelu"
+        )
+    if away.days_since_home_game >= 7:
+        factors.append(
+            f"⚠️ {away.team_abbrev} ei ole pelannut kotona {away.days_since_home_game} päivään"
+        )
 
     # Viimeaikainen vire
     if home.last_10_wins >= 7:

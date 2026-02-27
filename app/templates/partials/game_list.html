@@ -25,6 +25,25 @@
             <span class="venue">📍 {{ pred.game.venue }}</span>
             {% endif %}
         </div>
+
+        <!-- Koti/vieras-tilastot -->
+        <div class="home-away-stats">
+            <span class="ha-stat">
+                {{ pred.game.home_team_abbrev }} kotona: <strong>{{ pred.home_home_record }}</strong>
+                {% if pred.home_home_gf > 0 %}({{ pred.home_home_gf }} M/O){% endif %}
+            </span>
+            <span class="ha-stat">
+                {{ pred.game.away_team_abbrev }} vieraissa: <strong>{{ pred.away_away_record }}</strong>
+                {% if pred.away_away_gf > 0 %}({{ pred.away_away_gf }} M/O){% endif %}
+            </span>
+        </div>
+
+        <!-- Vieraskiertue-varoitus -->
+        {% if pred.away_road_trip >= 3 %}
+        <div class="road-trip-warning">
+            ⚠️ {{ pred.game.away_team_abbrev }} — {{ pred.away_road_trip }}. peräkkäinen vierasottelu
+        </div>
+        {% endif %}
     </header>
 
     <div class="prediction-section">
@@ -76,6 +95,39 @@
                 Luottamus: {{ pred.confidence }}
             </small>
         </div>
+
+        <!-- Todennäköisimmät pisteentekijät -->
+        {% if pred.home_top_scorers or pred.away_top_scorers %}
+        <div class="prediction-row top-scorers-section">
+            <label>🌟 Todennäköisimmät pisteentekijät:</label>
+            <div class="top-scorers-grid">
+                {% if pred.home_top_scorers %}
+                <div class="team-scorers">
+                    <strong>{{ pred.game.home_team_abbrev }}</strong>
+                    {% for s in pred.home_top_scorers %}
+                    <div class="scorer">
+                        <span class="scorer-name">{{ s.name }}</span>
+                        <span class="scorer-pos">{{ s.position }}</span>
+                        <span class="scorer-stat">{{ s.context_pts_per_game }} p/o (kotona)</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if pred.away_top_scorers %}
+                <div class="team-scorers">
+                    <strong>{{ pred.game.away_team_abbrev }}</strong>
+                    {% for s in pred.away_top_scorers %}
+                    <div class="scorer">
+                        <span class="scorer-name">{{ s.name }}</span>
+                        <span class="scorer-pos">{{ s.position }}</span>
+                        <span class="scorer-stat">{{ s.context_pts_per_game }} p/o (vieraissa)</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
 
         <!-- Avaintekijät -->
         {% if pred.factors %}

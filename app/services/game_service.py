@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import date
 
 from app.config import Settings
-from app.models.game import Game, GamePrediction, StandingsEntry, TeamStats
+from app.models.game import Game, GamePrediction, PlayerStats, StandingsEntry, TeamStats
 from app.services.cache import Cache
-from app.services.nhl_client import NHLClient
+from app.services.nhl_client import NHLClient, detect_road_trip, calc_days_since_home
 from app.services.prediction import predict_game
 
 logger = logging.getLogger(__name__)
@@ -23,17 +22,39 @@ class GameService:
         self.cache = cache
         self.settings = settings
         self._team_stats: dict[str, TeamStats] = {}
+        self._player_stats: dict[str, list[PlayerStats]] = {}  # team_abbrev → players
 
     async def get_predictions(self, game_date: date | None = None) -> list[GamePrediction]:
         """Hae päivän ottelut ja ennusta tulokset."""
+        if game_date is None:
+            game_date = date.today()
+
         games = await self._get_games(game_date)
         await self._ensure_team_stats()
+
+        # Kerää tarvittavat joukkueet
+        needed_teams = set()
+        for game in games:
+            needed_teams.add(game.home_team_abbrev)
+            needed_teams.add(game.away_team_abbrev)
+
+        # Lataa pelaajatilastot ja vieraskiertue-data rinnakkain
+        for abbrev in needed_teams:
+            await self._ensure_player_stats(abbrev)
+            await self._ensure_road_trip_data(abbrev, game_date)
 
         predictions = []
         for game in games:
             home_stats = self._team_stats.get(game.home_team_abbrev)
             away_stats = self._team_stats.get(game.away_team_abbrev)
-            pred = predict_game(game, home_stats, away_stats)
+            home_players = self._player_stats.get(game.home_team_abbrev, [])
+            away_players = self._player_stats.get(game.away_team_abbrev, [])
+
+            pred = predict_game(
+                game, home_stats, away_stats,
+                home_players=home_players,
+                away_players=away_players,
+            )
             predictions.append(pred)
 
         return predictions
@@ -106,3 +127,48 @@ class GameService:
                 for d in stale:
                     ts = TeamStats(**d)
                     self._team_stats[ts.team_abbrev] = ts
+
+    async def _ensure_player_stats(self, team_abbrev: str) -> None:
+        """Lataa joukkueen pelaajatilastot."""
+        if team_abbrev in self._player_stats:
+            return
+
+        cache_key = f"players:{team_abbrev}"
+        cached = await self.cache.get(cache_key, self.settings.team_stats_ttl)
+        if cached:
+            self._player_stats[team_abbrev] = [PlayerStats(**p) for p in cached]
+            return
+
+        try:
+            players = await self.nhl.get_skater_stats(team_abbrev)
+            self._player_stats[team_abbrev] = players
+            await self.cache.set(cache_key, [p.__dict__ for p in players])
+        except Exception:
+            logger.warning("Pelaajatilastojen haku epäonnistui: %s", team_abbrev)
+            self._player_stats[team_abbrev] = []
+
+    async def _ensure_road_trip_data(self, team_abbrev: str, game_date: date) -> None:
+        """Laske vieraskiertue-pituus joukkueen kalenterista."""
+        stats = self._team_stats.get(team_abbrev)
+        if not stats or stats.road_trip_games > 0:
+            return  # jo laskettu
+
+        cache_key = f"team_schedule:{team_abbrev}"
+        cached = await self.cache.get(cache_key, 21600)  # 6h TTL
+        schedule_games = None
+
+        if cached:
+            schedule_games = cached
+        else:
+            try:
+                schedule_games = await self.nhl.get_team_schedule_season(team_abbrev)
+                await self.cache.set(cache_key, schedule_games)
+            except Exception:
+                logger.warning("Joukkuekalenterin haku epäonnistui: %s", team_abbrev)
+                return
+
+        if schedule_games:
+            road_trip = detect_road_trip(schedule_games, team_abbrev, game_date)
+            days_since = calc_days_since_home(schedule_games, team_abbrev, game_date)
+            stats.road_trip_games = road_trip
+            stats.days_since_home_game = days_since
