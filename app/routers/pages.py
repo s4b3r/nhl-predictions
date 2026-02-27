@@ -68,3 +68,34 @@ async def about(request: Request):
     return request.app.state.templates.TemplateResponse(
         "about.html", {"request": request}
     )
+
+
+@router.get("/players", response_class=HTMLResponse)
+async def players(request: Request, team: str | None = None):
+    """Pelaajatilastot — joukkueen pelaajat koti/vieras-erittelyllä."""
+    game_service = request.app.state.game_service
+
+    # Hae joukkueet sarjataulukosta
+    await game_service._ensure_team_stats()
+    all_teams = sorted(game_service._team_stats.keys())
+
+    # Valittu joukkue
+    selected_team = team or (all_teams[0] if all_teams else None)
+    players_list = []
+    team_name = ""
+
+    if selected_team:
+        players_list = await game_service.get_team_player_stats(selected_team)
+        stats = game_service._team_stats.get(selected_team)
+        team_name = stats.team_name if stats else selected_team
+
+    return request.app.state.templates.TemplateResponse(
+        "players.html",
+        {
+            "request": request,
+            "all_teams": all_teams,
+            "selected_team": selected_team,
+            "team_name": team_name,
+            "players": players_list,
+        },
+    )

@@ -128,6 +128,18 @@ class GameService:
                     ts = TeamStats(**d)
                     self._team_stats[ts.team_abbrev] = ts
 
+    async def get_all_player_stats(self) -> dict[str, list[PlayerStats]]:
+        """Hae kaikkien joukkueiden pelaajatilastot."""
+        await self._ensure_team_stats()
+        for abbrev in self._team_stats:
+            await self._ensure_player_stats(abbrev)
+        return dict(self._player_stats)
+
+    async def get_team_player_stats(self, team_abbrev: str) -> list[PlayerStats]:
+        """Hae yhden joukkueen pelaajatilastot."""
+        await self._ensure_player_stats(team_abbrev)
+        return self._player_stats.get(team_abbrev, [])
+
     async def _ensure_player_stats(self, team_abbrev: str) -> None:
         """Lataa joukkueen pelaajatilastot."""
         if team_abbrev in self._player_stats:

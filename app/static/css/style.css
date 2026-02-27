@@ -290,6 +290,158 @@
     white-space: nowrap;
 }
 
+.scorer-stat strong {
+    color: var(--pico-color);
+}
+
+.scorer-rank {
+    font-weight: 700;
+    color: var(--pico-primary);
+    min-width: 1.2em;
+}
+
+.no-player-data {
+    text-align: center;
+    color: var(--pico-muted-color);
+    padding: 0.5rem;
+}
+
+/* Top scorers -osio korostettu */
+.top-scorers-section {
+    background: var(--pico-card-background-color, #f9f9f9);
+    border: 1px solid var(--pico-muted-border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-top: 0.5rem;
+}
+
+/* ============================================ */
+/* Pelaajat-sivu                                */
+/* ============================================ */
+
+/* Joukkuevalitsin */
+.team-selector {
+    margin-bottom: 1.5rem;
+}
+
+.team-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.5rem;
+}
+
+.team-btn {
+    padding: 0.3em 0.6em;
+    font-size: 0.85em;
+    font-weight: 600;
+    border-radius: 4px;
+    text-decoration: none;
+    background: var(--pico-muted-border-color);
+    color: var(--pico-color);
+    transition: all 0.15s;
+}
+
+.team-btn:hover {
+    background: var(--pico-primary-hover-background);
+    color: white;
+}
+
+.team-btn-active {
+    background: var(--pico-primary-background);
+    color: white;
+}
+
+/* Top scorers -kortit */
+.scorers-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.scorer-card {
+    margin: 0;
+}
+
+.scorer-card header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.5rem;
+}
+
+.scorer-pos-badge {
+    font-size: 0.75em;
+    font-weight: 700;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+    background: var(--pico-primary-background);
+    color: white;
+}
+
+.scorer-card-stats {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.stat-big {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 60px;
+}
+
+.stat-value {
+    font-size: 2em;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--pico-primary);
+}
+
+.stat-label {
+    font-size: 0.75em;
+    color: var(--pico-muted-color);
+    text-transform: uppercase;
+}
+
+.stat-split {
+    flex: 1;
+    font-size: 0.9em;
+}
+
+.stat-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0;
+}
+
+.stat-row:first-child {
+    border-bottom: 1px solid var(--pico-muted-border-color);
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.2rem;
+}
+
+.stat-icon {
+    font-size: 1.1em;
+}
+
+.stat-detail {
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+}
+
+/* Pelaajalista-taulukko */
+.player-table {
+    font-size: 0.9em;
+}
+
+.player-table th {
+    white-space: nowrap;
+}
+
 .factors summary {
     cursor: pointer;
     font-size: 0.85em;
@@ -330,6 +482,27 @@
     .goals-prediction {
         flex-direction: column;
         gap: 0.3rem;
+    }
+
+    .top-scorers-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .home-away-stats {
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .scorer-card-stats {
+        flex-direction: column;
+    }
+
+    .scorers-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .stat-detail {
+        display: none;
     }
 }
 

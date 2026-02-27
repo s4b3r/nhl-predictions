@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Pelaajat{% if team_name %} — {{ team_name }}{% endif %} — NHL Ennusteet{% endblock %}
+
+{% block content %}
+<h1>🌟 Pelaajatilastot</h1>
+
+<!-- Joukkuevalitsin -->
+<div class="team-selector">
+    <label for="team-select"><strong>Valitse joukkue:</strong></label>
+    <div class="team-buttons">
+        {% for t in all_teams %}
+        <a href="/players?team={{ t }}"
+           class="team-btn {% if t == selected_team %}team-btn-active{% endif %}"
+           role="button"
+           {% if t == selected_team %}aria-current="true"{% endif %}>
+            {{ t }}
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+{% if players %}
+<h2>{{ selected_team }} {{ team_name }}</h2>
+
+<!-- Yhteenveto: top 5 pisteentekijää -->
+<section class="top-scorers-highlight">
+    <h3>🏆 Top 5 pisteentekijää</h3>
+    <div class="scorers-cards">
+        {% for p in players[:5] %}
+        <article class="scorer-card">
+            <header>
+                <strong>{{ p.name }}</strong>
+                <span class="scorer-pos-badge">{{ p.position }}</span>
+            </header>
+            <div class="scorer-card-stats">
+                <div class="stat-big">
+                    <span class="stat-value">{{ p.points }}</span>
+                    <span class="stat-label">pistettä</span>
+                </div>
+                <div class="stat-split">
+                    <div class="stat-row">
+                        <span class="stat-icon">🏠</span>
+                        <span>Kotona: <strong>{{ p.home_points_per_game }} p/o</strong></span>
+                        <span class="stat-detail">({{ p.home_goals }}+{{ p.home_assists }}={{ p.home_points }}p / {{ p.home_games }}o)</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-icon">✈️</span>
+                        <span>Vieraissa: <strong>{{ p.away_points_per_game }} p/o</strong></span>
+                        <span class="stat-detail">({{ p.away_goals }}+{{ p.away_assists }}={{ p.away_points }}p / {{ p.away_games }}o)</span>
+                    </div>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- Täysi pelaajalista -->
+<section>
+    <h3>Kaikki pelaajat — koti vs. vieras -vertailu</h3>
+    <figure>
+    <table role="grid" class="player-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Pelaaja</th>
+                <th>Pos</th>
+                <th>O</th>
+                <th>M</th>
+                <th>S</th>
+                <th>P</th>
+                <th>P/O</th>
+                <th>🏠 Koti P/O</th>
+                <th>✈️ Vieras P/O</th>
+                <th>Ero</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in players %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ p.name }}</strong></td>
+                <td>{{ p.position }}</td>
+                <td>{{ p.games_played }}</td>
+                <td>{{ p.goals }}</td>
+                <td>{{ p.assists }}</td>
+                <td><strong>{{ p.points }}</strong></td>
+                <td>{{ p.points_per_game }}</td>
+                <td class="{% if p.home_points_per_game > p.away_points_per_game %}positive{% endif %}">
+                    {{ p.home_points_per_game }}
+                </td>
+                <td class="{% if p.away_points_per_game > p.home_points_per_game %}positive{% endif %}">
+                    {{ p.away_points_per_game }}
+                </td>
+                <td class="{% if p.home_points_per_game - p.away_points_per_game > 0.1 %}positive{% elif p.away_points_per_game - p.home_points_per_game > 0.1 %}negative{% endif %}">
+                    {% set diff = (p.home_points_per_game - p.away_points_per_game)|round(2) %}
+                    {% if diff > 0 %}+{{ diff }}{% else %}{{ diff }}{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+</section>
+
+{% elif selected_team %}
+<article>
+    <p>Pelaajatietoja ei saatavilla joukkueelle {{ selected_team }}. Kokeile hetken päästä uudelleen.</p>
+</article>
+{% else %}
+<article>
+    <p>Valitse joukkue nähdäksesi pelaajatilastot.</p>
+</article>
+{% endif %}
+{% endblock %}

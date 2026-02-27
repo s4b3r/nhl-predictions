@@ -15,6 +15,7 @@
         </ul>
         <ul>
             <li><a href="/" {% if request.url.path == "/" %}class="active"{% endif %}>Ottelut</a></li>
+            <li><a href="/players" {% if request.url.path == "/players" %}class="active"{% endif %}>Pelaajat</a></li>
             <li><a href="/standings" {% if request.url.path == "/standings" %}class="active"{% endif %}>Sarjataulukko</a></li>
             <li><a href="/about" {% if request.url.path == "/about" %}class="active"{% endif %}>Tietoa</a></li>
         </ul>
