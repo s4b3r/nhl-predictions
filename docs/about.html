@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tietoa mallista — NHL Ennusteet</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+    <nav class="container-fluid">
+        <ul>
+            <li><strong>🏒 NHL Ennusteet</strong></li>
+        </ul>
+        <ul>
+            <li><a href="index.html" >Ottelut</a></li>
+            <li><a href="standings.html" >Sarjataulukko</a></li>
+            <li><a href="players.html" >Pelaajat</a></li>
+            <li><a href="about.html" class="active">Tietoa</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        
+<article>
+    <h1>Tietoa ennustusmallista</h1>
+
+    <h2>Miten ennusteet lasketaan?</h2>
+    <p>
+        Sovellus käyttää tilastollisia malleja ennustaakseen NHL-otteluiden tuloksia.
+        Ennusteet perustuvat julkisesti saatavilla olevaan dataan NHL:n API:sta.
+    </p>
+
+    <h3>🏆 Voittajan ennustaminen</h3>
+    <p>
+        Voittotodennäköisyys lasketaan joukkueiden vahvuusindeksien perusteella.
+        Indeksi huomioi:
+    </p>
+    <ul>
+        <li><strong>Pisteet-%</strong> — joukkueen kokonaispisteet suhteessa pelattuihin otteluihin</li>
+        <li><strong>Maalisuhde</strong> — tehdyt vs. päästetyt maalit per ottelu</li>
+        <li><strong>Viimeaikainen vire</strong> — viimeisten 10 ottelun tulokset (L10)</li>
+        <li><strong>Erikoistilanteet</strong> — ylivoimaprosentti (PP%) ja alivoimaprosentti (PK%)</li>
+        <li><strong>Kotietu</strong> — NHL:ssä kotijoukkue voittaa ~54% otteluista</li>
+    </ul>
+
+    <h3>🥅 Maalimääräennuste (Yli/Alle 5)</h3>
+    <p>
+        Maalimäärä ennustetaan <strong>Poisson-jakaumalla</strong>.
+        Kummallekin joukkueelle lasketaan odotettu maalimäärä (λ) perustuen:
+    </p>
+    <ul>
+        <li>Joukkueen hyökkäysvoima (tehtyjen maalien keskiarvo)</li>
+        <li>Vastustajan puolustustehokkuus (päästettyjen maalien keskiarvo)</li>
+        <li>Liigan keskimääräinen maalitahti (~3.1 maalia/joukkue/ottelu)</li>
+    </ul>
+    <p>
+        Näistä muodostetaan yhteistodennäköisyysmatriisi, josta lasketaan P(maalit &gt; 5).
+    </p>
+
+    <h3>📊 Tarkkuudesta</h3>
+    <p>
+        NHL on <strong>korkean varianssin</strong> laji. Parhaat julkisen datan mallit saavuttavat
+        noin <strong>53–56%</strong> tarkkuuden voittajan ennustamisessa. Tämä sovellus on
+        tarkoitettu <strong>viihteelliseen ja tilastolliseen</strong> käyttöön, ei veddonlyöntiin.
+    </p>
+
+    <h3>📡 Datalähde</h3>
+    <p>
+        Kaikki data haetaan NHL:n julkisesta API:sta (<code>api-web.nhle.com</code>).
+        Sivusto generoidaan automaattisesti ja data päivittyy ajastetusti.
+    </p>
+</article>
+
+    </main>
+
+    <footer class="container">
+        <small>NHL Ennusteet — Tilastollinen analyysi | Ei veddonlyöntineuvontaa | Data: NHL API</small>
+        <br>
+        <small>Päivitetty: 28.02.2026 (automaattinen päivitys)</small>
+    </footer>
+</body>
+</html>

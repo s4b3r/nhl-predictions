@@ -1,0 +1,62 @@
+{% extends "base_static.html" %}
+
+{% block title %}Pelaajat — NHL Ennusteet{% endblock %}
+
+{% block content %}
+<h1>🌟 Pelaajatilastot — Päivän joukkueet</h1>
+
+{% if team_players %}
+{% for team_abbrev, players in team_players.items() %}
+<section>
+    <h2>{{ team_abbrev }}</h2>
+
+    {% if players %}
+    <figure>
+    <table role="grid" class="player-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Pelaaja</th>
+                <th>Pos</th>
+                <th>O</th>
+                <th>M</th>
+                <th>S</th>
+                <th>P</th>
+                <th>P/O</th>
+                <th>🏠 Koti P/O</th>
+                <th>✈️ Vieras P/O</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in players[:15] %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ p.name }}</strong></td>
+                <td>{{ p.position }}</td>
+                <td>{{ p.games_played }}</td>
+                <td>{{ p.goals }}</td>
+                <td>{{ p.assists }}</td>
+                <td><strong>{{ p.points }}</strong></td>
+                <td>{{ p.points_per_game }}</td>
+                <td class="{% if p.home_points_per_game > p.away_points_per_game %}positive{% endif %}">
+                    {{ p.home_points_per_game }}
+                </td>
+                <td class="{% if p.away_points_per_game > p.home_points_per_game %}positive{% endif %}">
+                    {{ p.away_points_per_game }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </figure>
+    {% else %}
+    <p><em>Pelaajatietoja ei saatavilla.</em></p>
+    {% endif %}
+</section>
+{% endfor %}
+{% else %}
+<article class="no-games">
+    <p>Ei otteluita tänään — pelaajatilastoja ei näytetä.</p>
+</article>
+{% endif %}
+{% endblock %}

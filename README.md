@@ -1,8 +1,21 @@
 # 🏒 NHL Ennusteet
 
-NHL-tulosten ennustussovellus, joka näyttää tulevat ottelut ja ennustaa tilastollisesti:
-- **Voittotodennäköisyys** kummallekin joukkueelle
-- **Yli/alle 5 maalia** -todennäköisyys
+**🔴 Live:** [https://s4b3r.github.io/nhl-predictions/](https://s4b3r.github.io/nhl-predictions/)
+
+NHL-tulosten ennustussovellus, joka näyttää tulevat ottelut ja ennustaa tilastollisesti.
+
+## Ominaisuudet / Features
+
+- 📊 **Voittotodennäköisyydet** — logistinen regressio + kotietu
+- ⚽ **Yli/alle 5 maalia** — Poisson-jakauma
+- 👤 **Pelaajatilastot** koti/vieras-spliteillä
+- 🤝 **Keskinäiset ottelut** (H2H)
+- ✈️ **Vieraskiertue-tunnistus**
+- 🏆 **Sarjataulukko**
+
+## Miten se toimii?
+
+GitHub Actions hakee NHL API:sta datan 30 minuutin välein ja generoi staattiset HTML-sivut `docs/`-kansioon. GitHub Pages julkaisee sivuston automaattisesti.
 
 ## Teknologiat
 
@@ -11,8 +24,9 @@ NHL-tulosten ennustussovellus, joka näyttää tulevat ottelut ja ennustaa tilas
 - **Data:** NHL julkinen API (api-web.nhle.com)
 - **Ennustus:** Logistinen regressio + Poisson-jakauma
 - **Välimuisti:** SQLite
+- **Deploy:** GitHub Actions + GitHub Pages
 
-## Asennus
+## Lokaali kehitys / Local Development
 
 ```bash
 # Kloonaa ja siirry projektiin
@@ -34,6 +48,14 @@ uvicorn app.main:app --reload
 
 Avaa selaimessa: http://localhost:8000
 
+## Staattisen sivuston generointi / Static Site Generation
+
+```bash
+python3 scripts/generate_site.py
+```
+
+Tämä generoi staattiset HTML-tiedostot `docs/`-kansioon.
+
 ## Testit
 
 ```bash
@@ -49,4 +71,4 @@ JSON-rajapinta saatavilla:
 
 ## Miten ennusteet toimivat?
 
-Katso [/about](http://localhost:8000/about) -sivu sovelluksessa.
+Katso [/about](https://s4b3r.github.io/nhl-predictions/about.html) -sivu sovelluksessa.

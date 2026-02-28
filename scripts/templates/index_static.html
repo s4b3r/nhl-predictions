@@ -1,0 +1,197 @@
+{% extends "base_static.html" %}
+
+{% block title %}NHL Ennusteet — {{ game_date.strftime('%d.%m.%Y') }}{% endblock %}
+
+{% block content %}
+<header>
+    <h1>NHL Ennusteet</h1>
+    <div class="date-nav">
+        <a href="index_{{ prev_date }}.html" class="btn-nav" role="button" class="outline">◄ Eilen</a>
+        {% if game_date.isoformat() != today %}
+        <a href="index.html" role="button" class="outline">Tänään</a>
+        {% else %}
+        <span class="today-label">{{ game_date.strftime('%A %d.%m.%Y') }}</span>
+        {% endif %}
+        <a href="index_{{ next_date }}.html" class="btn-nav" role="button" class="outline">Huomenna ►</a>
+    </div>
+</header>
+
+{% if error_message %}
+<article class="no-games">
+    <p>⚠️ {{ error_message }}</p>
+</article>
+{% elif predictions %}
+{% for pred in predictions %}
+<article class="game-card">
+    <header>
+        <div class="game-teams">
+            <span class="team away-team">
+                <strong>{{ pred.game.away_team_abbrev }}</strong>
+                {{ pred.game.away_team }}
+            </span>
+            <span class="vs">@</span>
+            <span class="team home-team">
+                <strong>{{ pred.game.home_team_abbrev }}</strong>
+                {{ pred.game.home_team }}
+            </span>
+        </div>
+        <div class="game-meta">
+            {% if pred.game.game_state == "FINAL" or pred.game.game_state == "OFF" %}
+                <span class="badge final">Päättynyt: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
+            {% elif pred.game.game_state == "LIVE" %}
+                <span class="badge live">LIVE: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
+            {% else %}
+                <span class="game-time">{{ pred.game.start_time[:16].replace('T', ' ') }} UTC</span>
+            {% endif %}
+            {% if pred.game.venue %}
+            <span class="venue">📍 {{ pred.game.venue }}</span>
+            {% endif %}
+        </div>
+
+        <!-- Koti/vieras-tilastot -->
+        <div class="home-away-stats">
+            <span class="ha-stat">
+                {{ pred.game.home_team_abbrev }} kotona: <strong>{{ pred.home_home_record }}</strong>
+                {% if pred.home_home_gf > 0 %}({{ pred.home_home_gf }} M/O){% endif %}
+            </span>
+            <span class="ha-stat">
+                {{ pred.game.away_team_abbrev }} vieraissa: <strong>{{ pred.away_away_record }}</strong>
+                {% if pred.away_away_gf > 0 %}({{ pred.away_away_gf }} M/O){% endif %}
+            </span>
+        </div>
+
+        <!-- Vieraskiertue-varoitus -->
+        {% if pred.away_road_trip >= 3 %}
+        <div class="road-trip-warning">
+            ⚠️ {{ pred.game.away_team_abbrev }} — {{ pred.away_road_trip }}. peräkkäinen vierasottelu
+        </div>
+        {% endif %}
+
+        <!-- Keskinäiset ottelut -->
+        {% if pred.h2h and pred.h2h.games_played > 0 %}
+        <div class="h2h-stats">
+            <span class="h2h-label">🤝 Keskinäiset:</span>
+            <span class="h2h-record">
+                {{ pred.h2h.team1 }} <strong>{{ pred.h2h.team1_wins }}</strong>–<strong>{{ pred.h2h.team2_wins }}</strong> {{ pred.h2h.team2 }}
+            </span>
+            <span class="h2h-goals">(maalit {{ pred.h2h.team1_goals }}–{{ pred.h2h.team2_goals }})</span>
+            {% if pred.h2h.last_meeting %}
+            <span class="h2h-last">Viimeisin: {{ pred.h2h.last_meeting }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </header>
+
+    <div class="prediction-section">
+        <!-- Voittotodennäköisyys -->
+        <div class="prediction-row">
+            <label>Voittotodennäköisyys:</label>
+            <div class="prob-bar-container">
+                <div class="prob-bar">
+                    <div class="prob-home" style="width: {{ (pred.home_win_prob * 100)|round|int }}%">
+                        {{ (pred.home_win_prob * 100)|round|int }}%
+                    </div>
+                    <div class="prob-away" style="width: {{ (pred.away_win_prob * 100)|round|int }}%">
+                        {{ (pred.away_win_prob * 100)|round|int }}%
+                    </div>
+                </div>
+                <div class="prob-labels">
+                    <span>{{ pred.game.home_team_abbrev }}</span>
+                    <span>{{ pred.game.away_team_abbrev }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Yli/alle -->
+        <div class="prediction-row">
+            <label>Yli/alle 5 maalia:</label>
+            <div class="over-under">
+                {% if pred.over_5_prob > 0.5 %}
+                <span class="ou-result over">YLI (ennuste {{ pred.predicted_total_goals }} maalia)</span>
+                {% else %}
+                <span class="ou-result under">ALLE (ennuste {{ pred.predicted_total_goals }} maalia)</span>
+                {% endif %}
+                <div class="prob-bar">
+                    <div class="prob-over" style="width: {{ (pred.over_5_prob * 100)|round|int }}%">
+                        Yli {{ (pred.over_5_prob * 100)|round|int }}%
+                    </div>
+                    <div class="prob-under" style="width: {{ (pred.under_5_prob * 100)|round|int }}%">
+                        Alle {{ (pred.under_5_prob * 100)|round|int }}%
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ennustetut maalit -->
+        <div class="prediction-row goals-prediction">
+            <small>
+                Ennuste: {{ pred.game.home_team_abbrev }} {{ pred.predicted_home_goals }} — {{ pred.predicted_away_goals }} {{ pred.game.away_team_abbrev }}
+            </small>
+            <small class="confidence confidence-{{ pred.confidence }}">
+                Luottamus: {{ pred.confidence }}
+            </small>
+        </div>
+
+        <!-- Todennäköisimmät pisteentekijät -->
+        <div class="prediction-row top-scorers-section">
+            <label>🌟 Todennäköisimmät pisteentekijät:</label>
+            {% if pred.home_top_scorers or pred.away_top_scorers %}
+            <div class="top-scorers-grid">
+                {% if pred.home_top_scorers %}
+                <div class="team-scorers">
+                    <strong>{{ pred.game.home_team_abbrev }} (kotona)</strong>
+                    {% for s in pred.home_top_scorers %}
+                    <div class="scorer">
+                        <span class="scorer-rank">{{ loop.index }}.</span>
+                        <span class="scorer-name">{{ s.name }}</span>
+                        <span class="scorer-pos">{{ s.position }}</span>
+                        <span class="scorer-stat">
+                            <strong>{{ s.context_pts_per_game }}</strong> p/o
+                            {% if s.goals_per_game > 0 %}· {{ s.goals_per_game }} m/o{% endif %}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if pred.away_top_scorers %}
+                <div class="team-scorers">
+                    <strong>{{ pred.game.away_team_abbrev }} (vieraissa)</strong>
+                    {% for s in pred.away_top_scorers %}
+                    <div class="scorer">
+                        <span class="scorer-rank">{{ loop.index }}.</span>
+                        <span class="scorer-name">{{ s.name }}</span>
+                        <span class="scorer-pos">{{ s.position }}</span>
+                        <span class="scorer-stat">
+                            <strong>{{ s.context_pts_per_game }}</strong> p/o
+                            {% if s.goals_per_game > 0 %}· {{ s.goals_per_game }} m/o{% endif %}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <p class="no-player-data"><em>Pelaajatietoja ei saatavilla.</em></p>
+            {% endif %}
+        </div>
+
+        <!-- Avaintekijät -->
+        {% if pred.factors %}
+        <details class="factors">
+            <summary>Avaintekijät</summary>
+            <ul>
+                {% for factor in pred.factors %}
+                <li>{{ factor }}</li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </div>
+</article>
+{% endfor %}
+{% else %}
+<article class="no-games">
+    <p>Ei otteluita tänään. Kokeile toista päivää.</p>
+</article>
+{% endif %}
+{% endblock %}
