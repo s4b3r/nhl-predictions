@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 from app.config import Settings
-from app.models.game import Game, PlayerStats, StandingsEntry, TeamStats
+from app.models.game import Game, HeadToHead, PlayerStats, StandingsEntry, TeamStats
 
 logger = logging.getLogger(__name__)
 
@@ -304,6 +304,54 @@ class NHLClient:
             "away_goals": 0, "away_assists": 0, "away_points": 0,
             "away_games": 0, "away_ppg": 0.0,
         }
+
+    # -- Keskinäiset ottelut (Head-to-Head) --
+
+    async def get_head_to_head(self, team1: str, team2: str) -> HeadToHead:
+        """Hae kauden keskinäiset ottelut kahden joukkueen välillä."""
+        schedule = await self.get_team_schedule_season(team1)
+
+        h2h = HeadToHead(team1=team1, team2=team2)
+        last_game_str = ""
+
+        for g in schedule:
+            state = g.get("gameState", "")
+            if state not in ("FINAL", "OFF", "OVER"):
+                continue
+
+            home_abbrev = g.get("homeTeam", {}).get("abbrev", "")
+            away_abbrev = g.get("awayTeam", {}).get("abbrev", "")
+
+            if not ({home_abbrev, away_abbrev} == {team1, team2}):
+                continue
+
+            home_score = g.get("homeTeam", {}).get("score", 0)
+            away_score = g.get("awayTeam", {}).get("score", 0)
+
+            h2h.games_played += 1
+
+            if home_abbrev == team1:
+                h2h.team1_goals += home_score
+                h2h.team2_goals += away_score
+                if home_score > away_score:
+                    h2h.team1_wins += 1
+                else:
+                    h2h.team2_wins += 1
+            else:
+                h2h.team1_goals += away_score
+                h2h.team2_goals += home_score
+                if away_score > home_score:
+                    h2h.team1_wins += 1
+                else:
+                    h2h.team2_wins += 1
+
+            game_date = g.get("gameDate", "")
+            if game_date > last_game_str:
+                last_game_str = game_date
+                winner = home_abbrev if home_score > away_score else away_abbrev
+                h2h.last_meeting = f"{winner} {max(home_score, away_score)}-{min(home_score, away_score)} ({game_date})"
+
+        return h2h
 
     # -- Joukkuekalenteri & vieraskiertue --
 

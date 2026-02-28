@@ -44,6 +44,20 @@
             ⚠️ {{ pred.game.away_team_abbrev }} — {{ pred.away_road_trip }}. peräkkäinen vierasottelu
         </div>
         {% endif %}
+
+        <!-- Keskinäiset ottelut -->
+        {% if pred.h2h and pred.h2h.games_played > 0 %}
+        <div class="h2h-stats">
+            <span class="h2h-label">🤝 Keskinäiset:</span>
+            <span class="h2h-record">
+                {{ pred.h2h.team1 }} <strong>{{ pred.h2h.team1_wins }}</strong>–<strong>{{ pred.h2h.team2_wins }}</strong> {{ pred.h2h.team2 }}
+            </span>
+            <span class="h2h-goals">(maalit {{ pred.h2h.team1_goals }}–{{ pred.h2h.team2_goals }})</span>
+            {% if pred.h2h.last_meeting %}
+            <span class="h2h-last">Viimeisin: {{ pred.h2h.last_meeting }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
     </header>
 
     <div class="prediction-section">

@@ -6,7 +6,7 @@ import logging
 from datetime import date
 
 from app.config import Settings
-from app.models.game import Game, GamePrediction, PlayerStats, StandingsEntry, TeamStats
+from app.models.game import Game, GamePrediction, HeadToHead, PlayerStats, StandingsEntry, TeamStats
 from app.services.cache import Cache
 from app.services.nhl_client import NHLClient, detect_road_trip, calc_days_since_home
 from app.services.prediction import predict_game
@@ -49,11 +49,13 @@ class GameService:
             away_stats = self._team_stats.get(game.away_team_abbrev)
             home_players = self._player_stats.get(game.home_team_abbrev, [])
             away_players = self._player_stats.get(game.away_team_abbrev, [])
+            h2h = await self._get_h2h(game.home_team_abbrev, game.away_team_abbrev)
 
             pred = predict_game(
                 game, home_stats, away_stats,
                 home_players=home_players,
                 away_players=away_players,
+                h2h=h2h,
             )
             predictions.append(pred)
 
@@ -184,3 +186,21 @@ class GameService:
             days_since = calc_days_since_home(schedule_games, team_abbrev, game_date)
             stats.road_trip_games = road_trip
             stats.days_since_home_game = days_since
+
+    async def _get_h2h(self, home_abbrev: str, away_abbrev: str) -> HeadToHead | None:
+        """Hae keskinäiset ottelut välimuistista tai API:sta."""
+        # Käytä aakkosjärjestystä avaimessa jotta AB == BA
+        pair = tuple(sorted([home_abbrev, away_abbrev]))
+        cache_key = f"h2h:{pair[0]}:{pair[1]}"
+
+        cached = await self.cache.get(cache_key, 86400)  # 24h TTL
+        if cached:
+            return HeadToHead(**cached)
+
+        try:
+            h2h = await self.nhl.get_head_to_head(home_abbrev, away_abbrev)
+            await self.cache.set(cache_key, h2h.__dict__)
+            return h2h
+        except Exception:
+            logger.warning("H2H-haku epäonnistui: %s vs %s", home_abbrev, away_abbrev)
+            return None

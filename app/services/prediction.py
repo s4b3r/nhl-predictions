@@ -7,7 +7,7 @@ import math
 import numpy as np
 from scipy.stats import poisson
 
-from app.models.game import Game, GamePrediction, PlayerScorer, PlayerStats, TeamStats
+from app.models.game import Game, GamePrediction, HeadToHead, PlayerScorer, PlayerStats, TeamStats
 
 # Kotietu NHL:ssä (historiallinen ~54%)
 HOME_ADVANTAGE = 0.08
@@ -23,6 +23,7 @@ def predict_game(
     away_stats: TeamStats | None,
     home_players: list[PlayerStats] | None = None,
     away_players: list[PlayerStats] | None = None,
+    h2h: HeadToHead | None = None,
 ) -> GamePrediction:
     """Ennusta ottelun lopputulos tilastojen perusteella."""
 
@@ -36,6 +37,10 @@ def predict_game(
     # Vieraskiertue-vaikutus
     away_road_penalty = _road_trip_penalty(away_stats.road_trip_games)
     away_strength -= away_road_penalty
+
+    # Keskinäiset ottelut (H2H) -vaikutus
+    h2h_bonus = _h2h_adjustment(h2h, game.home_team_abbrev)
+    home_strength += h2h_bonus
 
     # Logistinen ero + kotietu
     strength_diff = home_strength - away_strength + HOME_ADVANTAGE
@@ -57,7 +62,7 @@ def predict_game(
     confidence = _confidence_level(home_stats, away_stats, abs(home_win_prob - 0.5))
 
     # -- Avaintekijät --
-    factors = _generate_factors(home_stats, away_stats, home_win_prob, predicted_total)
+    factors = _generate_factors(home_stats, away_stats, home_win_prob, predicted_total, h2h=h2h)
 
     # -- Top scorers --
     home_top = predict_top_scorers(home_players, is_home=True) if home_players else []
@@ -86,6 +91,7 @@ def predict_game(
         away_away_gf=away_stats.away_gf_per_game,
         home_road_trip=home_stats.road_trip_games,
         away_road_trip=away_stats.road_trip_games,
+        h2h=h2h,
     )
 
 
@@ -188,6 +194,32 @@ def _road_trip_penalty(road_trip_games: int) -> float:
     return 0.0
 
 
+H2H_DOMINANCE_THRESHOLD = 0.70  # 70% voitto-osuus = dominanssi
+H2H_BONUS = 0.02  # vahvuusbonus H2H-dominanssista
+
+
+def _h2h_adjustment(h2h: HeadToHead | None, home_team: str) -> float:
+    """Laske H2H-dominanssista johtuva vahvuusmuutos kotijoukkueelle."""
+    if not h2h or h2h.games_played < 2:
+        return 0.0
+
+    total = h2h.team1_wins + h2h.team2_wins
+    if total == 0:
+        return 0.0
+
+    # Laske kotijoukkueen voitto-osuus keskinäisissä
+    if h2h.team1 == home_team:
+        home_h2h_pct = h2h.team1_wins / total
+    else:
+        home_h2h_pct = h2h.team2_wins / total
+
+    if home_h2h_pct >= H2H_DOMINANCE_THRESHOLD:
+        return H2H_BONUS
+    elif home_h2h_pct <= (1.0 - H2H_DOMINANCE_THRESHOLD):
+        return -H2H_BONUS
+    return 0.0
+
+
 def _expected_goals_contextual(
     attack_stats: TeamStats,
     defense_stats: TeamStats,
@@ -265,6 +297,7 @@ def _generate_factors(
     away: TeamStats,
     home_win_prob: float,
     predicted_total: float,
+    h2h: HeadToHead | None = None,
 ) -> list[str]:
     """Luo ihmisluettavat avaintekijät ennusteelle."""
     factors = []
@@ -315,5 +348,12 @@ def _generate_factors(
         factors.append(f"{home.team_abbrev} kuumassa vireessä: {home.last_10_wins}-{home.last_10_losses} (L10)")
     if away.last_10_wins >= 7:
         factors.append(f"{away.team_abbrev} kuumassa vireessä: {away.last_10_wins}-{away.last_10_losses} (L10)")
+
+    # Keskinäiset ottelut
+    if h2h and h2h.games_played >= 1:
+        factors.append(
+            f"Keskinäiset: {h2h.team1} {h2h.team1_wins}-{h2h.team2_wins} {h2h.team2} "
+            f"(maalit {h2h.team1_goals}-{h2h.team2_goals})"
+        )
 
     return factors

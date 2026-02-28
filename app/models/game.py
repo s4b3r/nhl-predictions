@@ -85,6 +85,20 @@ class TeamStats:
 
 
 @dataclass
+class HeadToHead:
+    """Keskinäiset ottelut kahden joukkueen välillä kaudella."""
+
+    team1: str  # joukkue 1 lyhenne
+    team2: str  # joukkue 2 lyhenne
+    games_played: int = 0
+    team1_wins: int = 0
+    team2_wins: int = 0
+    team1_goals: int = 0
+    team2_goals: int = 0
+    last_meeting: str = ""  # "TOR 4-2 MTL (2025-12-06)"
+
+
+@dataclass
 class Game:
     """NHL-ottelu."""
 
@@ -126,6 +140,8 @@ class GamePrediction:
     # Vieraskiertue
     home_road_trip: int = 0  # pitäisi olla 0 (pelaa kotona)
     away_road_trip: int = 0  # vieraskiertue-pituus
+    # Keskinäiset ottelut
+    h2h: HeadToHead | None = None
 
 
 @dataclass
