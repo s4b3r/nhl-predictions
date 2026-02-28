@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.models.game import Game, PlayerStats, TeamStats
+from app.models.game import Game, HeadToHead, PlayerStats, TeamStats
 from app.services.prediction import (
     predict_game,
     predict_top_scorers,
@@ -10,6 +10,7 @@ from app.services.prediction import (
     _team_strength_contextual,
     _over_under_probability,
     _road_trip_penalty,
+    _h2h_adjustment,
 )
 from app.services.nhl_client import detect_road_trip
 
@@ -195,3 +196,55 @@ def test_detect_road_trip_at_home():
     ]
     road_trip = detect_road_trip(schedule, "TOR", date(2026, 2, 27))
     assert road_trip == 0
+
+
+# -- H2H-testit --
+
+def test_h2h_adjustment_dominance():
+    """H2H-dominanssi (≥70%) antaa bonuksen."""
+    h2h = HeadToHead(team1="BOS", team2="MTL", games_played=4, team1_wins=3, team2_wins=1)
+    # BOS dominoi → bonus kotijoukkueelle BOS
+    assert _h2h_adjustment(h2h, "BOS") > 0
+    # MTL häviää H2H → negatiivinen bonus kotijoukkueelle MTL
+    assert _h2h_adjustment(h2h, "MTL") < 0
+
+
+def test_h2h_adjustment_no_dominance():
+    """Tasainen H2H ei anna bonusta."""
+    h2h = HeadToHead(team1="BOS", team2="MTL", games_played=4, team1_wins=2, team2_wins=2)
+    assert _h2h_adjustment(h2h, "BOS") == 0.0
+
+
+def test_h2h_adjustment_none():
+    """None H2H ei kaada laskentaa."""
+    assert _h2h_adjustment(None, "BOS") == 0.0
+
+
+def test_h2h_adjustment_too_few_games():
+    """Alle 2 ottelua → ei bonusta."""
+    h2h = HeadToHead(team1="BOS", team2="MTL", games_played=1, team1_wins=1, team2_wins=0)
+    assert _h2h_adjustment(h2h, "BOS") == 0.0
+
+
+def test_h2h_in_prediction(sample_game, sample_home_stats, sample_away_stats):
+    """H2H-data ei kaada predict_game()-funktiota."""
+    h2h = HeadToHead(
+        team1="BOS", team2="MTL", games_played=3,
+        team1_wins=2, team2_wins=1, team1_goals=8, team2_goals=6,
+        last_meeting="BOS 3-2 MTL (2026-01-15)",
+    )
+    pred = predict_game(sample_game, sample_home_stats, sample_away_stats, h2h=h2h)
+    assert pred.h2h is not None
+    assert pred.h2h.games_played == 3
+
+
+def test_h2h_in_factors(sample_game, sample_home_stats, sample_away_stats):
+    """H2H näkyy avaintekijöissä."""
+    h2h = HeadToHead(
+        team1="BOS", team2="MTL", games_played=3,
+        team1_wins=2, team2_wins=1, team1_goals=8, team2_goals=6,
+    )
+    pred = predict_game(sample_game, sample_home_stats, sample_away_stats, h2h=h2h)
+    h2h_factors = [f for f in pred.factors if "Keskinäiset" in f]
+    assert len(h2h_factors) == 1
+    assert "2-1" in h2h_factors[0]
