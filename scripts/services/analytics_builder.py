@@ -74,11 +74,19 @@ def _build_recent_stats(settlements: list[DailySettlement], days: int = 7) -> di
     recent = [s for s in settlements if s.date > cutoff]
 
     if not recent:
-        return {"games": 0, "ml_accuracy": 0.0, "ou_accuracy": 0.0, "brier_score": 0.0}
+        return {
+            "games": 0,
+            "ml_accuracy": 0.0,
+            "ou_accuracy": 0.0,
+            "brier_score": 0.0,
+            "ot_games": 0,
+            "draw_rate": 0.0,
+        }
 
     total_games = sum(s.total_games for s in recent)
     ml_correct = sum(s.ml_correct for s in recent)
     ou_correct = sum(s.ou_correct for s in recent)
+    ot_games = sum(s.ot_games for s in recent)
 
     # Brier-pistemäärä lasketaan ottelukohtaisesti
     all_brier = [g.brier_component for s in recent for g in s.games]
@@ -89,6 +97,8 @@ def _build_recent_stats(settlements: list[DailySettlement], days: int = 7) -> di
         "ml_accuracy": round(ml_correct / total_games, 3) if total_games else 0.0,
         "ou_accuracy": round(ou_correct / total_games, 3) if total_games else 0.0,
         "brier_score": round(brier_score, 3),
+        "ot_games": ot_games,
+        "draw_rate": round(ot_games / total_games, 3) if total_games else 0.0,
     }
 
 
@@ -115,18 +125,39 @@ def build_analytics(data_dir: Path) -> dict:
             "ou_correct": 0,
             "ou_accuracy": 0.0,
             "brier_score": 0.0,
+            "ot_games": 0,
+            "draws": 0,
+            "draw_rate": 0.0,
+            "reg_games": 0,
+            "reg_ml_accuracy": 0.0,
             "daily": [],
             "calibration": [],
-            "recent_7d": {"games": 0, "ml_accuracy": 0.0, "ou_accuracy": 0.0, "brier_score": 0.0},
+            "recent_7d": {
+                "games": 0,
+                "ml_accuracy": 0.0,
+                "ou_accuracy": 0.0,
+                "brier_score": 0.0,
+                "ot_games": 0,
+                "draw_rate": 0.0,
+            },
         }
 
     total_games = sum(s.total_games for s in settlements)
     ml_correct = sum(s.ml_correct for s in settlements)
     ou_correct = sum(s.ou_correct for s in settlements)
+    ot_games = sum(s.ot_games for s in settlements)
+    draws = sum(s.draws for s in settlements)
+    reg_games = total_games - ot_games
 
     # Kokonais-Brier lasketaan kaikista otteluista
     all_brier = [g.brier_component for s in settlements for g in s.games]
     brier_score = sum(all_brier) / len(all_brier) if all_brier else 0.0
+
+    # Varsinaisen ajan tarkkuus (vain REG-pelit)
+    reg_ml_correct = sum(
+        1 for s in settlements for g in s.games if g.ml_correct and not g.is_overtime
+    )
+    reg_ml_accuracy = round(reg_ml_correct / reg_games, 3) if reg_games else 0.0
 
     daily = [
         {
@@ -135,6 +166,8 @@ def build_analytics(data_dir: Path) -> dict:
             "ml_correct": s.ml_correct,
             "ou_correct": s.ou_correct,
             "brier": round(s.brier_score, 3),
+            "ot_games": s.ot_games,
+            "draws": s.draws,
         }
         for s in settlements
     ]
@@ -147,6 +180,11 @@ def build_analytics(data_dir: Path) -> dict:
         "ou_correct": ou_correct,
         "ou_accuracy": round(ou_correct / total_games, 3) if total_games else 0.0,
         "brier_score": round(brier_score, 3),
+        "ot_games": ot_games,
+        "draws": draws,
+        "draw_rate": round(draws / total_games, 3) if total_games else 0.0,
+        "reg_games": reg_games,
+        "reg_ml_accuracy": reg_ml_accuracy,
         "daily": daily,
         "calibration": _build_calibration(settlements),
         "recent_7d": _build_recent_stats(settlements, days=7),

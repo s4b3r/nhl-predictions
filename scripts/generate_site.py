@@ -284,6 +284,7 @@ def save_results_snapshot(predictions: list, game_date: date, output_dir: Path) 
                 "away_score": away_score,
                 "winner": winner,
                 "total_goals": home_score + away_score,
+                "period_type": pred.game.period_type,  # REG, OT, SO
                 "status": pred.game.game_state,
             }
         )

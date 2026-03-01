@@ -34,6 +34,28 @@
     </article>
 </div>
 
+<!-- JA/VL-tilastot -->
+{% if analytics.ot_games is defined and analytics.ot_games > 0 %}
+<div class="accuracy-summary">
+    <article class="stat-card">
+        <header><strong>🏒 JA/VL-pelit</strong></header>
+        <div class="stat-value-big">{{ analytics.ot_games }}</div>
+        <small>{{ (analytics.draw_rate * 100)|round(1) }}% kaikista peleistä</small>
+    </article>
+    <article class="stat-card">
+        <header><strong>Varsinaisen ajan pelit</strong></header>
+        <div class="stat-value-big">{{ analytics.reg_games }}</div>
+        <small>ratkennut varsinaisella ajalla</small>
+    </article>
+    <article class="stat-card">
+        <header><strong>REG-tarkkuus</strong></header>
+        <div class="stat-value-big">{{ (analytics.reg_ml_accuracy * 100)|round(1) }}%</div>
+        <small>voittaja oikein (vain REG-pelit)</small>
+    </article>
+</div>
+<p><small>⚠️ JA/VL-pelit lasketaan tasapeleiksi (1X2). Voittajaennuste on oikein vain varsinaisella ajalla ratkenneissa peleissä.</small></p>
+{% endif %}
+
 {% if analytics.recent_7d and analytics.recent_7d.games > 0 %}
 <article>
     <header><h3>📅 Viimeiset 7 päivää</h3></header>
@@ -50,6 +72,11 @@
         <div class="stat-card-mini">
             Brier: <strong>{{ analytics.recent_7d.brier_score }}</strong>
         </div>
+        {% if analytics.recent_7d.ot_games is defined and analytics.recent_7d.ot_games > 0 %}
+        <div class="stat-card-mini">
+            JA/VL: <strong>{{ analytics.recent_7d.ot_games }}</strong> ({{ (analytics.recent_7d.draw_rate * 100)|round(1) }}%)
+        </div>
+        {% endif %}
     </div>
 </article>
 {% endif %}

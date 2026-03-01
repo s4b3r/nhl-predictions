@@ -10,6 +10,10 @@
   }
 
   function getWinner(game) {
+    // JA/VL-peleissä moneyline-tulos on tasapeli (1X2-logiikka)
+    const periodType = game.period_type || game.periodType || 'REG';
+    if (periodType === 'OT' || periodType === 'SO') return 'draw';
+
     if (game.winner) return game.winner;
     if (game.winner_abbr) return game.winner_abbr;
     const homeScore = Number(game.home_score ?? game.homeGoals ?? game.home_goals);
@@ -82,7 +86,8 @@
             allResolved = false;
             continue;
           }
-          legResult = winner === leg.selection ? 'won' : 'lost';
+          // Tasapeli (JA/VL) → moneyline-veto häviää (1X2-logiikka)
+          legResult = winner === 'draw' ? 'lost' : (winner === leg.selection ? 'won' : 'lost');
         } else if (leg.bet_type === 'over_under') {
           const goals = getTotalGoals(game);
           if (!Number.isFinite(goals)) {

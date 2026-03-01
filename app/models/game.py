@@ -116,6 +116,7 @@ class Game:
     game_state: str = "FUT"  # FUT, LIVE, OFF, FINAL
     home_score: int = 0
     away_score: int = 0
+    period_type: str = "REG"  # REG, OT, SO — miten peli ratkesi
 
 
 @dataclass

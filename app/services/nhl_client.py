@@ -72,6 +72,9 @@ class NHLClient:
         away = g.get("awayTeam", {})
         start_utc = g.get("startTimeUTC", "")
 
+        # Ottelun ratkaisutyyppi: REG, OT tai SO
+        period_type = g.get("gameOutcome", {}).get("lastPeriodType", "REG")
+
         return Game(
             game_id=g.get("id", 0),
             date=g.get("gameDate", ""),
@@ -84,6 +87,7 @@ class NHLClient:
             game_state=g.get("gameState", "FUT"),
             home_score=home.get("score", 0),
             away_score=away.get("score", 0),
+            period_type=period_type,
         )
 
     # -- Standings --

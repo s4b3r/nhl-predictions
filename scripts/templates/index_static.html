@@ -37,7 +37,7 @@
         </div>
         <div class="game-meta">
             {% if pred.game.game_state == "FINAL" or pred.game.game_state == "OFF" %}
-                <span class="badge final">Päättynyt: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
+                <span class="badge final">Päättynyt: {{ pred.game.away_score }} - {{ pred.game.home_score }}{% if pred.game.period_type == "OT" %} (JA){% elif pred.game.period_type == "SO" %} (VL){% endif %}</span>
             {% elif pred.game.game_state == "LIVE" %}
                 <span class="badge live">LIVE: {{ pred.game.away_score }} - {{ pred.game.home_score }}</span>
             {% else %}
