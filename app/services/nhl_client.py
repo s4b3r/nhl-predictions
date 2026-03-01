@@ -424,3 +424,42 @@ def calc_days_since_home(schedule_games: list[dict], team_abbrev: str, game_date
             return (game_date - last_home_date).days
 
     return 0
+
+
+def detect_back_to_back(
+    schedule_games: list[dict], team_abbrev: str, game_date: date
+) -> tuple[bool, int]:
+    """Tunnista peräkkäiset pelit (back-to-back ja 3-in-4).
+
+    Palauttaa (is_b2b, games_last_4_days).
+    """
+    from datetime import timedelta
+
+    yesterday = game_date - timedelta(days=1)
+    four_days_ago = game_date - timedelta(days=4)
+
+    is_b2b = False
+    games_in_4d = 0
+
+    for g in schedule_games:
+        gd_str = g.get("gameDate", "")
+        if not gd_str:
+            continue
+        state = g.get("gameState", "")
+        if state not in ("FINAL", "OFF", "OVER"):
+            continue
+
+        gd = date.fromisoformat(gd_str)
+
+        # Joukkue pelasi (koti tai vieras)
+        home = g.get("homeTeam", {}).get("abbrev", "")
+        away = g.get("awayTeam", {}).get("abbrev", "")
+        if team_abbrev not in (home, away):
+            continue
+
+        if gd == yesterday:
+            is_b2b = True
+        if four_days_ago < gd < game_date:
+            games_in_4d += 1
+
+    return is_b2b, games_in_4d

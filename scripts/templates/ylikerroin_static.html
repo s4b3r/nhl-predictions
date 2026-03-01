@@ -1,0 +1,75 @@
+{% extends "base_static.html" %}
+
+{% block title %}NHL Ennusteet — Ylikerroin{% endblock %}
+
+{% block content %}
+<header>
+    <h1>💰 Ylikerroin</h1>
+    <p>Ottelut joissa mallimme ennustetodennäköisyys ylittää vedonlyöjän implisiittisen todennäköisyyden. Reuna (edge) &gt; 3% = arvovetokohde.</p>
+</header>
+
+{% if value_bets %}
+<div class="value-bets-grid">
+    {% for bet in value_bets %}
+    <article class="game-card value-bet-card">
+        <header>
+            <div class="game-teams">
+                <span class="team away-team">{{ bet.away }}</span>
+                <span class="vs">@</span>
+                <span class="team home-team">{{ bet.home }}</span>
+            </div>
+        </header>
+
+        <div class="value-bet-details">
+            <div class="value-bet-row">
+                <span class="bet-type-badge">{{ bet.bet_type }}</span>
+                <strong class="value-bet-selection">{{ bet.selection }}</strong>
+            </div>
+
+            <div class="value-bet-probs">
+                <div class="value-bet-prob-row">
+                    <span>Malli</span>
+                    <strong>{{ (bet.predicted_prob * 100)|round(1) }}%</strong>
+                </div>
+                <div class="value-bet-prob-row">
+                    <span>Kerroin (impl.)</span>
+                    <strong>{{ (bet.implied_prob * 100)|round(1) }}%</strong>
+                </div>
+            </div>
+
+            <div class="value-bet-row">
+                <span>Kerroin</span>
+                <strong>{{ bet.best_odds }}</strong>
+            </div>
+
+            <div class="value-bet-row">
+                <span>Reuna (edge)</span>
+                {% set edge_pct = (bet.edge * 100)|round(1) %}
+                {% if edge_pct > 10 %}
+                <strong class="edge-gold">+{{ edge_pct }}%</strong>
+                {% elif edge_pct > 5 %}
+                <strong class="edge-green">+{{ edge_pct }}%</strong>
+                {% else %}
+                <strong class="edge-yellow">+{{ edge_pct }}%</strong>
+                {% endif %}
+            </div>
+
+            <div class="value-bet-row">
+                <span>Kelly-panos</span>
+                <strong>{{ (bet.kelly_pct * 100)|round(2) }}%</strong>
+            </div>
+
+            <div class="value-bet-row">
+                <span>Vedonlyöjä</span>
+                <small>{{ bet.bookmaker }}</small>
+            </div>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<article class="no-games">
+    <p>Ei arvovetokohtia tänään.</p>
+</article>
+{% endif %}
+{% endblock %}

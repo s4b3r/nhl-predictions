@@ -1,0 +1,127 @@
+{% extends "base_static.html" %}
+
+{% block title %}NHL Ennusteet — Vedot{% endblock %}
+
+{% block content %}
+<header>
+    <h1>🎯 Vedot</h1>
+    <p>Simuloitu vedonlyönti — seuraa ennusteiden tarkkuutta leikkirahalla.</p>
+</header>
+
+<!-- Ilmoitukset -->
+<div id="bet-notification" style="display: none;"></div>
+
+<!-- Portfolio-yhteenveto -->
+<article class="bet-builder-section">
+    <h2>📊 Salkku</h2>
+    <div id="portfolio-summary" class="bet-portfolio-summary">
+        <div>
+            <small>Panostettu</small>
+            <strong id="total-staked">0 €</strong>
+        </div>
+        <div>
+            <small>Voitettu</small>
+            <strong id="total-won">0 €</strong>
+        </div>
+        <div>
+            <small>Tulos (P&amp;L)</small>
+            <strong id="total-pnl">0 €</strong>
+        </div>
+        <div>
+            <small>ROI</small>
+            <strong id="total-roi">0%</strong>
+        </div>
+        <div>
+            <small>Voitot</small>
+            <strong id="win-count">0</strong>
+        </div>
+        <div>
+            <small>Tappiot</small>
+            <strong id="loss-count">0</strong>
+        </div>
+    </div>
+</article>
+
+<!-- Aktiiviset vedot -->
+<article class="bet-builder-section">
+    <h2>📋 Aktiiviset vedot</h2>
+    <div id="active-bets">
+        <p><em>Ei aktiivisia vetoja.</em></p>
+    </div>
+</article>
+
+<!-- Uusi veto -->
+<article class="bet-builder-section">
+    <h2>➕ Luo uusi veto</h2>
+    <p>Valitse ottelu Ottelut-sivulta tai käytä alla olevia päivän otteluita.</p>
+
+    {% if predictions %}
+    <div id="todays-games">
+        {% for pred in predictions %}
+        <div class="game-bet-row"
+             data-game-id="{{ pred.game.game_id }}"
+             data-game-date="{{ pred.game.date }}"
+             data-home="{{ pred.game.home_team_abbrev }}"
+             data-away="{{ pred.game.away_team_abbrev }}"
+             data-p-home-win="{{ pred.home_win_prob }}"
+             data-p-away-win="{{ pred.away_win_prob }}"
+             data-pred-total="{{ pred.predicted_total_goals }}"
+             data-over5-prob="{{ pred.over_5_prob }}">
+            <span>{{ pred.game.away_team_abbrev }} @ {{ pred.game.home_team_abbrev }}</span>
+            <button class="quick-bet-btn" onclick="showBetModal(this.parentElement.dataset)">Luo veto</button>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p><em>Ei otteluita tänään.</em></p>
+    {% endif %}
+</article>
+
+<!-- Vienti/tuonti -->
+<article class="bet-builder-section">
+    <h2>💾 Tietojen hallinta</h2>
+    <div role="group">
+        <button class="outline" onclick="NHLStorage.exportBets()">📥 Lataa vedot (JSON)</button>
+        <label for="import-file" class="outline" role="button">📤 Tuo vedot</label>
+        <input type="file" id="import-file" accept=".json" style="display: none;" onchange="handleImport(event)" />
+    </div>
+    <p>
+        <small>⚠️ Tiedot tallennetaan selaimesi muistiin (localStorage). Käytä vientiä varmuuskopiointiin.</small>
+    </p>
+</article>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="assets/js/storage.js"></script>
+<script src="assets/js/bet_builder.js"></script>
+<script src="assets/js/bet_settlement.js"></script>
+<script src="assets/js/charts.js"></script>
+<script>
+// Tuontikäsittelijä
+function handleImport(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const result = NHLStorage.importBets(e.target.result);
+        showNotification(result.message, result.success ? 'success' : 'error');
+        if (result.success) {
+            renderActiveBets('active-bets');
+            renderPortfolioSummary('portfolio-summary');
+        }
+    };
+    reader.readAsText(file);
+}
+
+// Alusta sivu: selvitä vedot ja päivitä näkymä
+document.addEventListener('DOMContentLoaded', async function() {
+    if (typeof settlePendingBets === 'function') {
+        const settled = await settlePendingBets();
+        if (settled > 0) {
+            showNotification(settled + ' vetoa ratkaistu!', 'success');
+        }
+    }
+    if (typeof renderActiveBets === 'function') renderActiveBets('active-bets');
+    if (typeof renderPortfolioSummary === 'function') renderPortfolioSummary('portfolio-summary');
+});
+</script>
+{% endblock %}

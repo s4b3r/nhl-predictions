@@ -8,7 +8,7 @@ from datetime import date
 from app.config import Settings
 from app.models.game import Game, GamePrediction, HeadToHead, PlayerStats, StandingsEntry, TeamStats
 from app.services.cache import Cache
-from app.services.nhl_client import NHLClient, detect_road_trip, calc_days_since_home
+from app.services.nhl_client import NHLClient, detect_road_trip, calc_days_since_home, detect_back_to_back
 from app.services.prediction import predict_game
 
 logger = logging.getLogger(__name__)
@@ -184,8 +184,11 @@ class GameService:
         if schedule_games:
             road_trip = detect_road_trip(schedule_games, team_abbrev, game_date)
             days_since = calc_days_since_home(schedule_games, team_abbrev, game_date)
+            is_b2b, games_4d = detect_back_to_back(schedule_games, team_abbrev, game_date)
             stats.road_trip_games = road_trip
             stats.days_since_home_game = days_since
+            stats.is_back_to_back = is_b2b
+            stats.games_last_4_days = games_4d
 
     async def _get_h2h(self, home_abbrev: str, away_abbrev: str) -> HeadToHead | None:
         """Hae keskinäiset ottelut välimuistista tai API:sta."""

@@ -546,3 +546,240 @@ nav a.active {
     font-weight: 700;
     text-decoration: underline;
 }
+
+/* ============================================ */
+/* Tarkkuussivu                                 */
+/* ============================================ */
+
+.accuracy-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.stat-card {
+    text-align: center;
+    margin: 0;
+    padding: 1rem;
+}
+
+.stat-card header {
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.3rem;
+    border-bottom: none;
+}
+
+.stat-value-big {
+    font-size: 2.2em;
+    font-weight: 800;
+    color: var(--pico-primary);
+    line-height: 1.2;
+}
+
+.stat-card-mini {
+    text-align: center;
+    padding: 0.5rem;
+    font-size: 0.95em;
+}
+
+.accuracy-table {
+    font-size: 0.9em;
+}
+
+.table-responsive {
+    overflow-x: auto;
+}
+
+/* ============================================ */
+/* Vetosivu                                     */
+/* ============================================ */
+
+.bet-builder-section {
+    margin-bottom: 1.5rem;
+}
+
+.bet-slip {
+    border: 2px solid var(--pico-primary);
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.bet-slip-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.bet-type-badge {
+    font-size: 0.75em;
+    font-weight: 700;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+    background: var(--pico-primary-background);
+    color: white;
+}
+
+.bet-status {
+    font-size: 0.85em;
+    font-weight: 600;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+}
+
+.bet-status-pending {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.bet-status-won {
+    background: #d4edda;
+    color: #155724;
+}
+
+.bet-status-lost {
+    background: #f8d7da;
+    color: #721c24;
+}
+
+.bet-portfolio-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.quick-bet-btn {
+    font-size: 0.8em;
+    padding: 0.3em 0.6em;
+    border-radius: 4px;
+    cursor: pointer;
+    background: var(--pico-primary-background);
+    color: white;
+    border: none;
+    font-weight: 600;
+}
+
+.quick-bet-btn:hover {
+    opacity: 0.85;
+}
+
+.game-bet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.game-bet-row:last-child {
+    border-bottom: none;
+}
+
+@media (prefers-color-scheme: dark) {
+    .bet-status-pending {
+        background: #3d3200;
+        color: #ffc107;
+    }
+    .bet-status-won {
+        background: #1a3a1a;
+        color: #4caf50;
+    }
+    .bet-status-lost {
+        background: #3a1a1a;
+        color: #ef5350;
+    }
+}
+
+/* ============================================ */
+/* Ylikerroin (arvovetokohteet)                 */
+/* ============================================ */
+
+.value-bets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.value-bet-card {
+    margin: 0;
+}
+
+.value-bet-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+}
+
+.value-bet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--pico-muted-border-color);
+}
+
+.value-bet-row:last-child {
+    border-bottom: none;
+}
+
+.value-bet-selection {
+    font-size: 1.05em;
+}
+
+.value-bet-probs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    text-align: center;
+    padding: 0.4rem;
+    background: var(--pico-card-background-color, #f9f9f9);
+    border-radius: 6px;
+}
+
+.value-bet-prob-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.value-bet-prob-row span {
+    font-size: 0.8em;
+    color: var(--pico-muted-color);
+}
+
+.edge-yellow {
+    color: #f0ad4e;
+    font-weight: 700;
+}
+
+.edge-green {
+    color: #34a853;
+    font-weight: 700;
+}
+
+.edge-gold {
+    color: #d4a017;
+    font-weight: 700;
+    text-shadow: 0 0 4px rgba(212, 160, 23, 0.3);
+}
+
+@media (prefers-color-scheme: dark) {
+    .value-bet-probs {
+        background: #1a2d3d;
+    }
+    .edge-gold {
+        color: #ffd700;
+        text-shadow: 0 0 6px rgba(255, 215, 0, 0.4);
+    }
+}
+
+@media (max-width: 768px) {
+    .value-bets-grid {
+        grid-template-columns: 1fr;
+    }
+}

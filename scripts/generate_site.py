@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
 import shutil
 import sys
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 # Lisää projektin juuri sys.path:iin jotta app-paketti löytyy
@@ -22,6 +24,7 @@ from app.models.game import PlayerStats
 from app.services.cache import Cache
 from app.services.game_service import GameService
 from app.services.nhl_client import NHLClient
+from scripts.services.analytics_builder import build_analytics
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -147,11 +150,173 @@ def render_about_page(env: Environment, generated_at: str) -> str:
     )
 
 
+def render_accuracy_page(
+    env: Environment,
+    analytics: dict,
+    generated_at: str,
+) -> str:
+    """Renderöi tarkkuussivun HTML."""
+    template = env.get_template("tarkkuus_static.html")
+    return template.render(
+        analytics=analytics,
+        generated_at=generated_at,
+        active_page="tarkkuus",
+    )
+
+
+def render_vedot_page(
+    env: Environment,
+    predictions: list,
+    generated_at: str,
+) -> str:
+    """Renderöi vetosivun HTML."""
+    template = env.get_template("vedot_static.html")
+    return template.render(
+        predictions=predictions,
+        generated_at=generated_at,
+        active_page="vedot",
+    )
+
+
+def render_historia_page(
+    env: Environment,
+    predictions: list,
+    generated_at: str,
+) -> str:
+    """Renderöi vetohistoriasivun HTML."""
+    template = env.get_template("historia_static.html")
+    return template.render(
+        predictions=predictions,
+        generated_at=generated_at,
+        active_page="historia",
+    )
+
+
+def render_ylikerroin_page(
+    env: Environment,
+    value_bets: list,
+    generated_at: str,
+) -> str:
+    """Renderöi ylikerroin-sivun HTML."""
+    template = env.get_template("ylikerroin_static.html")
+    return template.render(
+        value_bets=value_bets,
+        generated_at=generated_at,
+        active_page="ylikerroin",
+    )
+
+
 def write_file(path: Path, content: str) -> None:
     """Kirjoita tiedosto ja luo kansiot tarvittaessa."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     logger.info("Kirjoitettu: %s", path)
+
+
+def save_prediction_snapshot(
+    predictions: list,
+    game_date: date,
+    output_dir: Path,
+    generated_at_iso: str,
+) -> bool:
+    """Tallenna otteluennusteet JSON-tilannekuvana."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_path = output_dir / f"{game_date.isoformat()}.json"
+    games = []
+    for pred in predictions:
+        pick_ml = (
+            pred.game.home_team_abbrev
+            if pred.home_win_prob >= pred.away_win_prob
+            else pred.game.away_team_abbrev
+        )
+        pick_ou = "over" if pred.predicted_total_goals > 5 else "under"
+        games.append(
+            {
+                "game_id": pred.game.game_id,
+                "home": pred.game.home_team_abbrev,
+                "away": pred.game.away_team_abbrev,
+                "p_home_win": pred.home_win_prob,
+                "p_away_win": pred.away_win_prob,
+                "predicted_total": pred.predicted_total_goals,
+                "predicted_home_goals": pred.predicted_home_goals,
+                "predicted_away_goals": pred.predicted_away_goals,
+                "pick_ml": pick_ml,
+                "pick_ou": pick_ou,
+                "confidence": pred.confidence,
+                "over_5_prob": pred.over_5_prob,
+                "under_5_prob": pred.under_5_prob,
+            }
+        )
+    payload = {
+        "date": game_date.isoformat(),
+        "generated_at": generated_at_iso,
+        "games": games,
+    }
+    snapshot_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Ennustesnapshot tallennettu: %s", snapshot_path)
+    return bool(games)
+
+
+def save_results_snapshot(predictions: list, game_date: date, output_dir: Path) -> bool:
+    """Tallenna päättyneiden otteluiden tulokset JSON-tilannekuvana."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_path = output_dir / f"{game_date.isoformat()}.json"
+    final_games = []
+    for pred in predictions:
+        if pred.game.game_state not in {"FINAL", "OFF"}:
+            continue
+        home_score = pred.game.home_score
+        away_score = pred.game.away_score
+        winner = (
+            pred.game.home_team_abbrev
+            if home_score > away_score
+            else pred.game.away_team_abbrev
+        )
+        final_games.append(
+            {
+                "game_id": pred.game.game_id,
+                "home": pred.game.home_team_abbrev,
+                "away": pred.game.away_team_abbrev,
+                "home_score": home_score,
+                "away_score": away_score,
+                "winner": winner,
+                "total_goals": home_score + away_score,
+                "status": pred.game.game_state,
+            }
+        )
+    if not final_games:
+        return False
+    payload = {"date": game_date.isoformat(), "games": final_games}
+    snapshot_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Tulossnapshot tallennettu: %s", snapshot_path)
+    return True
+
+
+def save_data_index(
+    available_dates: list[str],
+    predictions_available: list[str],
+    results_available: list[str],
+    output_path: Path,
+) -> None:
+    """Tallenna dataindeksi saatavilla olevista päivistä."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "latest": available_dates[-1] if available_dates else "",
+        "available_dates": available_dates,
+        "predictions_available": predictions_available,
+        "results_available": results_available,
+    }
+    output_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Dataindeksi tallennettu: %s", output_path)
 
 
 def copy_static_assets() -> None:
@@ -177,6 +342,15 @@ async def main() -> None:
     dates = [yesterday, today, tomorrow]
 
     generated_at = today.strftime("%d.%m.%Y") + " (automaattinen päivitys)"
+    generated_at_iso = (
+        datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    data_dir = DOCS_DIR / "data"
+    predictions_data_dir = data_dir / "predictions"
+    results_data_dir = data_dir / "results"
 
     # Alusta palvelut
     settings = Settings()
@@ -189,6 +363,8 @@ async def main() -> None:
 
     # Valmistele docs/-kansio
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    predictions_data_dir.mkdir(parents=True, exist_ok=True)
+    results_data_dir.mkdir(parents=True, exist_ok=True)
 
     error_messages: dict[str, str] = {}
 
@@ -202,6 +378,23 @@ async def main() -> None:
             logger.error("Virhe päivän %s ennusteissa: %s", d, e)
             all_predictions[d.isoformat()] = []
             error_messages[d.isoformat()] = f"Tietojen haku epäonnistui: {e}"
+
+    predictions_available: list[str] = []
+    results_available: list[str] = []
+    for d in dates:
+        date_key = d.isoformat()
+        preds = all_predictions.get(date_key, [])
+        if save_prediction_snapshot(preds, d, predictions_data_dir, generated_at_iso):
+            predictions_available.append(date_key)
+        if save_results_snapshot(preds, d, results_data_dir):
+            results_available.append(date_key)
+    available_dates = sorted(set(predictions_available) | set(results_available))
+    save_data_index(
+        available_dates=available_dates,
+        predictions_available=predictions_available,
+        results_available=results_available,
+        output_path=data_dir / "index.json",
+    )
 
     # Hae sarjataulukko
     standings = await fetch_standings(service)
@@ -244,6 +437,84 @@ async def main() -> None:
     # Tietoa
     about_html = render_about_page(env, generated_at)
     write_file(DOCS_DIR / "about.html", about_html)
+
+    # Vedot
+    today_preds = all_predictions.get(today.isoformat(), [])
+    vedot_html = render_vedot_page(env, today_preds, generated_at)
+    write_file(DOCS_DIR / "vedot.html", vedot_html)
+
+    # Vetohistoria
+    historia_html = render_historia_page(env, today_preds, generated_at)
+    write_file(DOCS_DIR / "historia.html", historia_html)
+
+    # Ylikerroin (arvovetokohteet)
+    value_bets: list = []
+    odds_api_key = os.environ.get("ODDS_API_KEY", "")
+    if odds_api_key:
+        try:
+            from scripts.services.odds_client import OddsClient
+            from scripts.services.value_detector import detect_value_bets as detect_values
+
+            odds_client = OddsClient(api_key=odds_api_key)
+            all_odds_objects = await odds_client.get_nhl_odds()
+            await odds_client.close()
+
+            # Muunna dataclass-oliot sanakirjoiksi
+            from dataclasses import asdict
+            all_odds = [asdict(o) for o in all_odds_objects]
+
+            # Tallenna kertoimet
+            odds_data_dir = data_dir / "odds"
+            odds_data_dir.mkdir(parents=True, exist_ok=True)
+            odds_snapshot_path = odds_data_dir / f"{today.isoformat()}.json"
+            odds_snapshot_path.write_text(
+                json.dumps(all_odds, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            logger.info("Kertoimet tallennettu: %s", odds_snapshot_path)
+
+            # Tunnista arvovetokohteet
+            predictions_json_path = predictions_data_dir / f"{today.isoformat()}.json"
+            if predictions_json_path.exists():
+                today_preds_raw = json.loads(
+                    predictions_json_path.read_text(encoding="utf-8")
+                )
+                today_preds_games = today_preds_raw.get("games", []) if isinstance(today_preds_raw, dict) else today_preds_raw
+                value_bet_objects = detect_values(today_preds_games, all_odds)
+
+                # Muunna dataclass-oliot sanakirjoiksi templateja ja JSON-tallennusta varten
+                from dataclasses import asdict
+                value_bets = [asdict(vb) for vb in value_bet_objects]
+
+                # Tallenna arvovetokohteet
+                vb_data_dir = data_dir / "value_bets"
+                vb_data_dir.mkdir(parents=True, exist_ok=True)
+                vb_path = vb_data_dir / f"{today.isoformat()}.json"
+                vb_path.write_text(
+                    json.dumps(value_bets, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+                logger.info("Arvovetokohteet tallennettu: %s", vb_path)
+        except Exception:
+            logger.exception("Kertoimien haku tai arvovetojen tunnistus epäonnistui")
+
+    ylikerroin_html = render_ylikerroin_page(env, value_bets, generated_at)
+    write_file(DOCS_DIR / "ylikerroin.html", ylikerroin_html)
+
+    # Analytiikka ja tarkkuussivu
+    try:
+        analytics = build_analytics(data_dir)
+        analytics_dir = data_dir / "analytics"
+        analytics_dir.mkdir(parents=True, exist_ok=True)
+        analytics_path = analytics_dir / "accuracy_summary.json"
+        analytics_path.write_text(
+            json.dumps(analytics, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        logger.info("Analytiikka tallennettu: %s", analytics_path)
+
+        accuracy_html = render_accuracy_page(env, analytics, generated_at)
+        write_file(DOCS_DIR / "tarkkuus.html", accuracy_html)
+    except Exception:
+        logger.exception("Analytiikan koostaminen epäonnistui")
 
     # Kopioi staattiset tiedostot
     copy_static_assets()

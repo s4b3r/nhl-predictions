@@ -16,6 +16,10 @@ HOME_ADVANTAGE = 0.08
 ROAD_TRIP_PENALTY_SHORT = 0.03  # 3-4 peräkkäistä vierasottelua
 ROAD_TRIP_PENALTY_LONG = 0.06  # 5+ peräkkäistä vierasottelua
 
+# Peräkkäiset pelit (back-to-back, 3-in-4)
+BACK_TO_BACK_PENALTY = 0.04  # pelasi eilen
+THREE_IN_FOUR_PENALTY = 0.02  # 3 ottelua 4 päivässä
+
 
 def predict_game(
     game: Game,
@@ -37,6 +41,10 @@ def predict_game(
     # Vieraskiertue-vaikutus
     away_road_penalty = _road_trip_penalty(away_stats.road_trip_games)
     away_strength -= away_road_penalty
+
+    # Peräkkäiset pelit (back-to-back) -vaikutus
+    home_strength -= _schedule_fatigue_penalty(home_stats)
+    away_strength -= _schedule_fatigue_penalty(away_stats)
 
     # Keskinäiset ottelut (H2H) -vaikutus
     h2h_bonus = _h2h_adjustment(h2h, game.home_team_abbrev)
@@ -194,6 +202,16 @@ def _road_trip_penalty(road_trip_games: int) -> float:
     return 0.0
 
 
+def _schedule_fatigue_penalty(stats: TeamStats) -> float:
+    """Laske peräkkäisten pelien aiheuttama väsymysrangaistus."""
+    penalty = 0.0
+    if stats.is_back_to_back:
+        penalty += BACK_TO_BACK_PENALTY
+    elif stats.games_last_4_days >= 3:
+        penalty += THREE_IN_FOUR_PENALTY
+    return penalty
+
+
 H2H_DOMINANCE_THRESHOLD = 0.70  # 70% voitto-osuus = dominanssi
 H2H_BONUS = 0.02  # vahvuusbonus H2H-dominanssista
 
@@ -342,6 +360,13 @@ def _generate_factors(
         factors.append(
             f"⚠️ {away.team_abbrev} ei ole pelannut kotona {away.days_since_home_game} päivään"
         )
+
+    # Peräkkäiset pelit (back-to-back)
+    for team in (home, away):
+        if team.is_back_to_back:
+            factors.append(f"⚠️ {team.team_abbrev} pelasi eilen (back-to-back)")
+        elif team.games_last_4_days >= 3:
+            factors.append(f"⚠️ {team.team_abbrev} {team.games_last_4_days} ottelua 4 päivässä")
 
     # Viimeaikainen vire
     if home.last_10_wins >= 7:

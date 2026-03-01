@@ -82,6 +82,9 @@ class TeamStats:
     # Vieraskiertue
     road_trip_games: int = 0  # peräkkäiset vierasottelut nyt
     days_since_home_game: int = 0  # päiviä viime kotiottelusta
+    # Peräkkäiset pelit (back-to-back)
+    is_back_to_back: bool = False  # pelasiko joukkue eilen
+    games_last_4_days: int = 0  # otteluita viimeisen 4 päivän aikana
 
 
 @dataclass

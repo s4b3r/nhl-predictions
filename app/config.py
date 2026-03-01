@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     standings_ttl: int = 3600  # 1h
     team_stats_ttl: int = 3600  # 1h
 
+    odds_api_key: str = ""
+
     host: str = "0.0.0.0"
     port: int = 8000
 

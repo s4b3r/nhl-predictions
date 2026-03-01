@@ -1,0 +1,93 @@
+{% extends "base_static.html" %}
+
+{% block title %}NHL Ennusteet — Vetohistoria{% endblock %}
+
+{% block content %}
+<header>
+    <h1>📜 Vetohistoria</h1>
+    <p>Ratkaistut vedot ja tilastot.</p>
+</header>
+
+<!-- ROI-kaavio -->
+<article>
+    <h2>📈 ROI-kehitys</h2>
+    <div id="roi-chart-container">
+        <canvas id="roiChart"></canvas>
+    </div>
+</article>
+
+<!-- Voitto/tappio-jakauma -->
+<article>
+    <h2>📊 Voitto/tappio-jakauma</h2>
+    <canvas id="winLossChart" style="max-height: 300px;"></canvas>
+</article>
+
+<!-- Ratkaistut vedot -->
+<article>
+    <h2>📋 Ratkaistut vedot</h2>
+    <div id="settled-bets">
+        <div class="overflow-auto">
+            <table role="grid">
+                <thead>
+                    <tr>
+                        <th>Päivä</th>
+                        <th>Ottelu</th>
+                        <th>Tyyppi</th>
+                        <th>Valinta</th>
+                        <th>Kerroin</th>
+                        <th>Panos</th>
+                        <th>Tulos</th>
+                        <th>Voitto/Tappio</th>
+                    </tr>
+                </thead>
+                <tbody id="settled-bets-body">
+                </tbody>
+            </table>
+        </div>
+        <p id="no-settled-bets"><em>Ei vielä ratkaistuja vetoja.</em></p>
+    </div>
+</article>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="assets/js/storage.js"></script>
+<script src="assets/js/bet_builder.js"></script>
+<script src="assets/js/bet_settlement.js"></script>
+<script src="assets/js/charts.js"></script>
+<script>
+// Alusta historiasivu
+document.addEventListener('DOMContentLoaded', async function() {
+    if (typeof settlePendingBets === 'function') await settlePendingBets();
+
+    const bets = NHLStorage ? NHLStorage.getBets() : [];
+    const settled = bets.filter(b => b.status === 'won' || b.status === 'lost');
+
+    // Kaaviot
+    if (typeof renderROIChart === 'function') renderROIChart('roiChart', settled);
+    if (typeof renderWinLossChart === 'function') renderWinLossChart('winLossChart', settled);
+
+    // Taulukko
+    const tbody = document.getElementById('settled-bets-body');
+    const noData = document.getElementById('no-settled-bets');
+    if (tbody && settled.length > 0) {
+        noData && (noData.style.display = 'none');
+        settled.sort((a, b) => (b.settled_at || '').localeCompare(a.settled_at || ''));
+        settled.forEach(bet => {
+            const leg = bet.legs && bet.legs[0] ? bet.legs[0] : {};
+            const row = document.createElement('tr');
+            const pnl = Number(bet.pnl_eur) || 0;
+            row.innerHTML = `
+                <td>${leg.game_date || '-'}</td>
+                <td>${leg.away || '?'} @ ${leg.home || '?'}</td>
+                <td>${leg.bet_type === 'moneyline' ? 'Voittaja' : 'Yli/alle'}</td>
+                <td>${leg.selection || '-'}</td>
+                <td>${Number(bet.total_odds || 0).toFixed(2)}</td>
+                <td>${Number(bet.stake_eur || 0).toFixed(2)} €</td>
+                <td><span class="bet-status bet-status-${bet.status}">${bet.status === 'won' ? 'Voitto' : 'Tappio'}</span></td>
+                <td class="${pnl >= 0 ? 'positive' : 'negative'}">${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} €</td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+});
+</script>
+{% endblock %}

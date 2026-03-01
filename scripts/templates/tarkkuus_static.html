@@ -1,0 +1,190 @@
+{% extends "base_static.html" %}
+
+{% block title %}NHL Ennusteet — Tarkkuus{% endblock %}
+
+{% block content %}
+<header>
+    <h1>📊 Ennusteiden tarkkuus</h1>
+    <p>Tilastot siitä, kuinka hyvin ennusteemme ovat osuneet oikeaan.</p>
+</header>
+
+{% if analytics and analytics.total_games > 0 %}
+
+<!-- Yhteenveto -->
+<div class="accuracy-summary">
+    <article class="stat-card">
+        <header><strong>Ottelut</strong></header>
+        <div class="stat-value-big">{{ analytics.total_games }}</div>
+        <small>arvioitua ottelua</small>
+    </article>
+    <article class="stat-card">
+        <header><strong>Voittaja oikein</strong></header>
+        <div class="stat-value-big">{{ (analytics.ml_accuracy * 100)|round(1) }}%</div>
+        <small>{{ analytics.ml_correct }}/{{ analytics.total_games }} ottelua</small>
+    </article>
+    <article class="stat-card">
+        <header><strong>Yli/alle oikein</strong></header>
+        <div class="stat-value-big">{{ (analytics.ou_accuracy * 100)|round(1) }}%</div>
+        <small>{{ analytics.ou_correct }}/{{ analytics.total_games }} ottelua</small>
+    </article>
+    <article class="stat-card">
+        <header><strong>Brier-pistemäärä</strong></header>
+        <div class="stat-value-big">{{ analytics.brier_score }}</div>
+        <small>pienempi = parempi (0 = täydellinen)</small>
+    </article>
+</div>
+
+{% if analytics.recent_7d and analytics.recent_7d.games > 0 %}
+<article>
+    <header><h3>📅 Viimeiset 7 päivää</h3></header>
+    <div class="accuracy-summary">
+        <div class="stat-card-mini">
+            <strong>{{ analytics.recent_7d.games }}</strong> ottelua
+        </div>
+        <div class="stat-card-mini">
+            ML: <strong>{{ (analytics.recent_7d.ml_accuracy * 100)|round(1) }}%</strong>
+        </div>
+        <div class="stat-card-mini">
+            O/U: <strong>{{ (analytics.recent_7d.ou_accuracy * 100)|round(1) }}%</strong>
+        </div>
+        <div class="stat-card-mini">
+            Brier: <strong>{{ analytics.recent_7d.brier_score }}</strong>
+        </div>
+    </div>
+</article>
+{% endif %}
+
+<!-- Kalibraatiokaavio -->
+{% if analytics.calibration %}
+<article>
+    <header><h3>🎯 Kalibraatio</h3></header>
+    <p><small>Kuinka hyvin ennustetut todennäköisyydet vastaavat toteutuneita tuloksia.</small></p>
+    <canvas id="calibrationChart" height="250"></canvas>
+</article>
+{% endif %}
+
+<!-- Päivittäinen tarkkuus -->
+{% if analytics.daily %}
+<article>
+    <header><h3>📈 Päivittäinen tarkkuus</h3></header>
+    <canvas id="dailyChart" height="200"></canvas>
+</article>
+
+<article>
+    <header><h3>📋 Päiväkohtaiset tulokset</h3></header>
+    <div class="table-responsive">
+        <table class="accuracy-table">
+            <thead>
+                <tr>
+                    <th>Päivä</th>
+                    <th>Ottelut</th>
+                    <th>ML oikein</th>
+                    <th>O/U oikein</th>
+                    <th>Brier</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for day in analytics.daily|reverse %}
+                <tr>
+                    <td>{{ day.date }}</td>
+                    <td>{{ day.games }}</td>
+                    <td>{{ day.ml_correct }}/{{ day.games }} ({{ ((day.ml_correct / day.games) * 100)|round(0)|int }}%)</td>
+                    <td>{{ day.ou_correct }}/{{ day.games }} ({{ ((day.ou_correct / day.games) * 100)|round(0)|int }}%)</td>
+                    <td>{{ day.brier }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</article>
+{% endif %}
+
+{% else %}
+<article class="no-games">
+    <p>Tarkkuusdataa ei ole vielä saatavilla. Tilastot kertyvät kun ottelutuloksia alkaa valmistua.</p>
+</article>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+{% if analytics and analytics.calibration %}
+// Kalibraatiokaavio
+const calCtx = document.getElementById('calibrationChart');
+if (calCtx) {
+    const calData = {{ analytics.calibration | tojson }};
+    new Chart(calCtx, {
+        type: 'bar',
+        data: {
+            labels: calData.map(d => d.bin),
+            datasets: [
+                {
+                    label: 'Ennustettu',
+                    data: calData.map(d => (d.predicted_avg * 100).toFixed(1)),
+                    backgroundColor: 'rgba(26, 115, 232, 0.7)',
+                },
+                {
+                    label: 'Toteutunut',
+                    data: calData.map(d => (d.actual_pct * 100).toFixed(1)),
+                    backgroundColor: 'rgba(52, 168, 83, 0.7)',
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { title: { display: true, text: 'Voitto-%' }, min: 40, max: 100 }
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        afterBody: function(ctx) {
+                            const i = ctx[0].dataIndex;
+                            return 'Otteluita: ' + calData[i].count;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+{% endif %}
+
+{% if analytics and analytics.daily %}
+// Päivittäinen tarkkuuskaavio
+const dailyCtx = document.getElementById('dailyChart');
+if (dailyCtx) {
+    const dailyData = {{ analytics.daily | tojson }};
+    new Chart(dailyCtx, {
+        type: 'line',
+        data: {
+            labels: dailyData.map(d => d.date),
+            datasets: [
+                {
+                    label: 'Voittaja oikein (%)',
+                    data: dailyData.map(d => d.games > 0 ? ((d.ml_correct / d.games) * 100).toFixed(1) : null),
+                    borderColor: '#1a73e8',
+                    backgroundColor: 'rgba(26, 115, 232, 0.1)',
+                    fill: true,
+                    tension: 0.3,
+                },
+                {
+                    label: 'Yli/alle oikein (%)',
+                    data: dailyData.map(d => d.games > 0 ? ((d.ou_correct / d.games) * 100).toFixed(1) : null),
+                    borderColor: '#34a853',
+                    backgroundColor: 'rgba(52, 168, 83, 0.1)',
+                    fill: true,
+                    tension: 0.3,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { title: { display: true, text: 'Tarkkuus (%)' }, min: 0, max: 100 }
+            }
+        }
+    });
+}
+{% endif %}
+</script>
+{% endblock %}
