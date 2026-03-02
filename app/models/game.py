@@ -68,10 +68,17 @@ class TeamStats:
     away_losses: int = 0
     away_ot_losses: int = 0
     streak: str = ""
+    streak_count: int = 0  # voitto-/tappioputken pituus
     last_10_wins: int = 0
     last_10_losses: int = 0
     goals_for_recent: float = 0.0  # viimeiset 10 ottelua GF/G
     goals_against_recent: float = 0.0  # viimeiset 10 ottelua GA/G
+    l10_gf_per_game: float = 0.0  # L10 maalit tehty per ottelu
+    l10_ga_per_game: float = 0.0  # L10 maalit päästetty per ottelu
+    regulation_win_pct: float = 0.0  # varsinaisen ajan voittoprosentti
+    # Maalivahtidata
+    starter_save_pct: float = 0.0  # aloitusmaalivahdin torjuntaprosentti
+    starter_gaa: float = 0.0  # aloitusmaalivahdin GAA
     # Koti/vieras-erittelyt
     home_gf_per_game: float = 0.0  # maalit tehty kotona per ottelu
     home_ga_per_game: float = 0.0  # maalit päästetty kotona per ottelu

@@ -15,6 +15,7 @@ from app.models.game import Game, HeadToHead, PlayerStats, StandingsEntry, TeamS
 logger = logging.getLogger(__name__)
 
 NHL_API_BASE = "https://api-web.nhle.com/v1"
+NHL_STATS_API_BASE = "https://api.nhle.com/stats/rest/en"
 
 
 class NHLClient:
@@ -130,6 +131,11 @@ class NHLClient:
             home_pts_pct = home_points / max(home_gp * 2, 1)
             away_pts_pct = away_points / max(away_gp * 2, 1)
 
+            # L10 maalit
+            l10_gp = max(entry.get("l10GamesPlayed", 10), 1)
+            l10_gf = entry.get("l10GoalsFor", 0)
+            l10_ga = entry.get("l10GoalsAgainst", 0)
+
             ts = TeamStats(
                 team_abbrev=entry.get("teamAbbrev", {}).get("default", ""),
                 team_name=entry.get("teamName", {}).get("default", ""),
@@ -148,8 +154,12 @@ class NHLClient:
                 away_losses=away_losses,
                 away_ot_losses=away_ot,
                 streak=entry.get("streakCode", ""),
+                streak_count=entry.get("streakCount", 0),
                 last_10_wins=entry.get("l10Wins", 0),
                 last_10_losses=entry.get("l10Losses", 0),
+                l10_gf_per_game=round(l10_gf / l10_gp, 2),
+                l10_ga_per_game=round(l10_ga / l10_gp, 2),
+                regulation_win_pct=round(entry.get("regulationWinPctg", 0.0), 3),
                 # Koti/vieras-erittelyt
                 home_gf_per_game=round(home_gf / home_gp, 2),
                 home_ga_per_game=round(home_ga / home_gp, 2),
@@ -373,6 +383,80 @@ class NHLClient:
             data = resp.json()
 
         return data.get("games", [])
+
+    # -- PP/PK-tilastot (erillinen stats-API) --
+
+    async def get_special_teams_stats(self) -> dict[str, tuple[float, float]]:
+        """Hae PP% ja PK% kaikille joukkueille. Palauttaa {teamFullName: (pp_pct, pk_pct)}."""
+        if self.settings.use_mock_data:
+            return {}
+
+        season = self._current_season()
+        pp_by_id: dict[int, float] = {}
+        pk_by_id: dict[int, float] = {}
+        name_by_id: dict[int, str] = {}
+
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                pp_resp = await client.get(
+                    f"{NHL_STATS_API_BASE}/team/powerplay",
+                    params={"cayenneExp": f"seasonId={season}"},
+                )
+                pp_resp.raise_for_status()
+                for row in pp_resp.json().get("data", []):
+                    tid = row.get("teamId", 0)
+                    pp_by_id[tid] = round(row.get("powerPlayPct", 0.0) * 100, 1)
+                    name_by_id[tid] = row.get("teamFullName", "")
+
+                pk_resp = await client.get(
+                    f"{NHL_STATS_API_BASE}/team/penaltykill",
+                    params={"cayenneExp": f"seasonId={season}"},
+                )
+                pk_resp.raise_for_status()
+                for row in pk_resp.json().get("data", []):
+                    tid = row.get("teamId", 0)
+                    pk_by_id[tid] = round(row.get("penaltyKillPct", 0.0) * 100, 1)
+        except Exception:
+            logger.warning("PP/PK-tilastojen haku epäonnistui")
+            return {}
+
+        result: dict[str, tuple[float, float]] = {}
+        for tid, name in name_by_id.items():
+            result[name] = (pp_by_id.get(tid, 0.0), pk_by_id.get(tid, 0.0))
+        return result
+
+    # -- Maalivahtidata --
+
+    async def get_team_goalie_stats(self, team_abbrev: str) -> dict:
+        """Hae joukkueen aloitusmaalivahdin tilastot (save%, GAA).
+
+        Palauttaa dictin: {"save_pct": float, "gaa": float, "name": str}
+        """
+        if self.settings.use_mock_data:
+            return {"save_pct": 0.0, "gaa": 0.0, "name": ""}
+
+        season = self._current_season()
+        try:
+            resp = await self._client.get(f"/club-stats/{team_abbrev}/{season}/2")
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception:
+            logger.warning("Maalivahtitilaston haku epäonnistui: %s", team_abbrev)
+            return {"save_pct": 0.0, "gaa": 0.0, "name": ""}
+
+        goalies = data.get("goalies", [])
+        if not goalies:
+            return {"save_pct": 0.0, "gaa": 0.0, "name": ""}
+
+        # Aloitusvahti = eniten otteluita aloittanut
+        starter = max(goalies, key=lambda g: g.get("gamesStarted", 0))
+        first = starter.get("firstName", {}).get("default", "")
+        last = starter.get("lastName", {}).get("default", "")
+        return {
+            "save_pct": round(starter.get("savePercentage", 0.0), 3),
+            "gaa": round(starter.get("goalsAgainstAverage", 0.0), 2),
+            "name": f"{first} {last}".strip(),
+        }
 
     def _current_season(self) -> str:
         """Palauta nykyisen kauden tunnus, esim. '20252026'."""

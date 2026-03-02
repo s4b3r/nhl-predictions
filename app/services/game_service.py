@@ -23,6 +23,7 @@ class GameService:
         self.settings = settings
         self._team_stats: dict[str, TeamStats] = {}
         self._player_stats: dict[str, list[PlayerStats]] = {}  # team_abbrev → players
+        self._league_avg_gpg: float = 0.0  # liigan maalikeskiarvo per joukkue
 
     async def get_predictions(self, game_date: date | None = None) -> list[GamePrediction]:
         """Hae päivän ottelut ja ennusta tulokset."""
@@ -56,6 +57,7 @@ class GameService:
                 home_players=home_players,
                 away_players=away_players,
                 h2h=h2h,
+                league_avg_gpg=self._league_avg_gpg or 3.1,
             )
             predictions.append(pred)
 
@@ -115,12 +117,20 @@ class GameService:
             for d in cached:
                 ts = TeamStats(**d)
                 self._team_stats[ts.team_abbrev] = ts
+            self._calc_league_avg()
             return
 
         try:
             teams = await self.nhl.get_standings()
             for ts in teams:
                 self._team_stats[ts.team_abbrev] = ts
+
+            # Rikasta PP/PK-tilastoilla
+            await self._enrich_special_teams()
+            # Rikasta maalivahtidata
+            await self._enrich_goalie_stats()
+
+            self._calc_league_avg()
             await self.cache.set(cache_key, [t.__dict__ for t in teams])
         except Exception:
             logger.exception("Joukkuetilastojen haku epäonnistui")
@@ -129,6 +139,50 @@ class GameService:
                 for d in stale:
                     ts = TeamStats(**d)
                     self._team_stats[ts.team_abbrev] = ts
+                self._calc_league_avg()
+
+    def _calc_league_avg(self) -> None:
+        """Laske liigan maalikeskiarvo per joukkue standings-datasta."""
+        if not self._team_stats:
+            return
+        total_gf = sum(s.goals_for_per_game * s.games_played for s in self._team_stats.values())
+        total_gp = sum(s.games_played for s in self._team_stats.values())
+        if total_gp > 0:
+            self._league_avg_gpg = round(total_gf / total_gp, 2)
+
+    async def _enrich_special_teams(self) -> None:
+        """Rikasta joukkuetilastot PP/PK-prosenteilla."""
+        try:
+            st_data = await self.nhl.get_special_teams_stats()
+        except Exception:
+            logger.warning("PP/PK-rikastus epäonnistui")
+            return
+
+        for ts in self._team_stats.values():
+            # Matchaa joukkueen nimellä (stats-API palauttaa teamFullName)
+            for name, (pp, pk) in st_data.items():
+                if ts.team_name and ts.team_name in name:
+                    ts.pp_pct = pp
+                    ts.pk_pct = pk
+                    break
+
+    async def _enrich_goalie_stats(self) -> None:
+        """Rikasta joukkuetilastot aloitusmaalivahdin datalla."""
+        for abbrev, ts in self._team_stats.items():
+            try:
+                cache_key = f"goalie:{abbrev}"
+                cached = await self.cache.get(cache_key, self.settings.team_stats_ttl)
+                if cached:
+                    ts.starter_save_pct = cached.get("save_pct", 0.0)
+                    ts.starter_gaa = cached.get("gaa", 0.0)
+                    continue
+
+                goalie = await self.nhl.get_team_goalie_stats(abbrev)
+                ts.starter_save_pct = goalie.get("save_pct", 0.0)
+                ts.starter_gaa = goalie.get("gaa", 0.0)
+                await self.cache.set(cache_key, goalie)
+            except Exception:
+                logger.debug("Maalivahtidata ei saatavilla: %s", abbrev)
 
     async def get_all_player_stats(self) -> dict[str, list[PlayerStats]]:
         """Hae kaikkien joukkueiden pelaajatilastot."""

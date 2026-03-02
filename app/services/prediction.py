@@ -28,6 +28,7 @@ def predict_game(
     home_players: list[PlayerStats] | None = None,
     away_players: list[PlayerStats] | None = None,
     h2h: HeadToHead | None = None,
+    league_avg_gpg: float = 3.1,
 ) -> GamePrediction:
     """Ennusta ottelun lopputulos tilastojen perusteella."""
 
@@ -56,15 +57,19 @@ def predict_game(
     away_win_prob = 1.0 - home_win_prob
 
     # -- Maalimääräennuste (Poisson, koti/vieras-painotettu) --
-    lambda_home = _expected_goals_contextual(home_stats, away_stats, is_home=True)
-    lambda_away = _expected_goals_contextual(away_stats, home_stats, is_home=False)
+    lambda_home = _expected_goals_contextual(
+        home_stats, away_stats, is_home=True, league_avg=league_avg_gpg
+    )
+    lambda_away = _expected_goals_contextual(
+        away_stats, home_stats, is_home=False, league_avg=league_avg_gpg
+    )
 
     # Vieraskiertue vaikuttaa myös maalintekoon
     if away_stats.road_trip_games >= 3:
         lambda_away *= 0.95  # -5% maalintekoteho pitkällä kiertuella
 
     predicted_total = lambda_home + lambda_away
-    over_5_prob = _over_under_probability(lambda_home, lambda_away, threshold=5)
+    over_5_prob = _over_under_probability(lambda_home, lambda_away, threshold=5.5)
 
     # -- Luottamustaso --
     confidence = _confidence_level(home_stats, away_stats, abs(home_win_prob - 0.5))
@@ -173,17 +178,38 @@ def _team_strength_contextual(stats: TeamStats, is_home: bool) -> float:
     # Erikoistilanteet
     special_teams = (stats.pp_pct + stats.pk_pct) / 200.0
 
-    # Viimeaikainen vire (L10)
-    recent_form = stats.last_10_wins / 10.0
+    # Viimeaikainen vire: L10 maalit + voitot yhdistettynä
+    l10_record = stats.last_10_wins / 10.0
+    l10_goal_ratio = 0.5  # oletus
+    if stats.l10_gf_per_game > 0 or stats.l10_ga_per_game > 0:
+        l10_goal_ratio = stats.l10_gf_per_game / max(stats.l10_ga_per_game, 0.5)
+        l10_goal_ratio = min(l10_goal_ratio / 2.0, 1.0)
+    recent_form = l10_record * 0.5 + l10_goal_ratio * 0.5
 
-    # Painotettu yhdistelmä (kontekstikohtainen)
+    # Putken suunta: voittoputki nostaa, tappioputki laskee
+    streak_adj = 0.0
+    if stats.streak_count >= 3:
+        if stats.streak == "W":
+            streak_adj = min(stats.streak_count * 0.005, 0.02)
+        elif stats.streak == "L":
+            streak_adj = -min(stats.streak_count * 0.005, 0.02)
+
+    # Maalivahti (save% normalisoitu: .920 = hyvä, .900 = huono)
+    goalie_factor = 0.5  # oletus jos dataa ei ole
+    if stats.starter_save_pct > 0:
+        goalie_factor = (stats.starter_save_pct - 0.880) / 0.040
+        goalie_factor = max(0.0, min(goalie_factor, 1.0))
+
+    # Painotettu yhdistelmä
     strength = (
-        ctx_pts_pct * 0.30
-        + goal_factor * 0.25
-        + recent_form * 0.25
+        ctx_pts_pct * 0.25
+        + goal_factor * 0.20
+        + recent_form * 0.20
         + special_teams * 0.10
+        + goalie_factor * 0.15
         + stats.points_pct * 0.10  # kauden kokonaisvahvuus
     )
+    strength += streak_adj
     return strength
 
 
@@ -242,6 +268,7 @@ def _expected_goals_contextual(
     attack_stats: TeamStats,
     defense_stats: TeamStats,
     is_home: bool,
+    league_avg: float = 3.1,
 ) -> float:
     """Laske odotettu maalimäärä koti/vieras-kontekstissa."""
     # Käytä kontekstikohtaisia maalikeskiarvoja
@@ -252,9 +279,13 @@ def _expected_goals_contextual(
         attack = attack_stats.away_gf_per_game or attack_stats.goals_for_per_game
         defense = defense_stats.home_ga_per_game or defense_stats.goals_against_per_game
 
-    league_avg = 3.1
-
     lambda_goals = (attack / league_avg) * (defense / league_avg) * league_avg
+
+    # Maalivahdin save% vaikuttaa odotettuihin maaleihin
+    if defense_stats.starter_save_pct > 0:
+        # Korjaa vastustajan maalivahdin tason mukaan (liigan keskiarvo ~.905)
+        sv_pct_adj = 0.905 / max(defense_stats.starter_save_pct, 0.880)
+        lambda_goals *= sv_pct_adj
 
     if is_home:
         lambda_goals += 0.15
@@ -268,13 +299,13 @@ def _expected_goals(
     defense_stats: TeamStats,
     is_home: bool,
 ) -> float:
-    return _expected_goals_contextual(attack_stats, defense_stats, is_home)
+    return _expected_goals_contextual(attack_stats, defense_stats, is_home, league_avg=3.1)
 
 
 def _over_under_probability(
     lambda_home: float,
     lambda_away: float,
-    threshold: int = 5,
+    threshold: float = 5.5,
 ) -> float:
     """Laske P(yhteismaalit > threshold) Poisson-jakaumalla."""
     max_goals = 15
@@ -373,6 +404,30 @@ def _generate_factors(
         factors.append(f"{home.team_abbrev} kuumassa vireessä: {home.last_10_wins}-{home.last_10_losses} (L10)")
     if away.last_10_wins >= 7:
         factors.append(f"{away.team_abbrev} kuumassa vireessä: {away.last_10_wins}-{away.last_10_losses} (L10)")
+
+    # Voitto-/tappioputki
+    for team in (home, away):
+        if team.streak_count >= 4 and team.streak == "W":
+            factors.append(f"🔥 {team.team_abbrev} {team.streak_count} voiton putki")
+        elif team.streak_count >= 4 and team.streak == "L":
+            factors.append(f"📉 {team.team_abbrev} {team.streak_count} tappion putki")
+
+    # Erikoistilanteet
+    if home.pp_pct > 0 and away.pp_pct > 0:
+        if abs(home.pp_pct - away.pp_pct) > 3.0:
+            better = home if home.pp_pct > away.pp_pct else away
+            factors.append(f"YV: {better.team_abbrev} {better.pp_pct:.1f}%")
+    if home.pk_pct > 0 and away.pk_pct > 0:
+        if abs(home.pk_pct - away.pk_pct) > 3.0:
+            better = home if home.pk_pct > away.pk_pct else away
+            factors.append(f"AV: {better.team_abbrev} {better.pk_pct:.1f}%")
+
+    # Maalivahdit
+    for team in (home, away):
+        if team.starter_save_pct >= 0.920:
+            factors.append(f"🧤 {team.team_abbrev} vahti sv% {team.starter_save_pct:.3f}")
+        elif 0 < team.starter_save_pct < 0.895:
+            factors.append(f"⚠️ {team.team_abbrev} vahti sv% {team.starter_save_pct:.3f}")
 
     # Keskinäiset ottelut
     if h2h and h2h.games_played >= 1:
